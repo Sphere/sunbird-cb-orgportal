@@ -221,7 +221,7 @@ export class FormConfigComponent implements OnInit {
   }
 
   get formTypeOptions(): string[] {
-    return Array.from(new Set(this.forms.map(f => f.type))).sort()
+    return Array.from(new Set(this.forms.map(f => f.type))).sort((a, b) => a.localeCompare(b))
   }
 
   get filteredForms(): IFormSummary[] {
