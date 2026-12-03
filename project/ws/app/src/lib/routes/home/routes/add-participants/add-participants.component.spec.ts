@@ -125,6 +125,32 @@ describe('AddParticipantsComponent', () => {
       expect(component.isValidData).toBe(false)
     })
 
+    it.each([
+      ['john@example.com', true],
+      ['John.Doe@sub.example.co.in', true],
+      ['', true],
+      ['john@example', false],
+      ['john@example.c', false],
+      ['john@.com', false],
+      ['john doe@example.com', false],
+      ['john@@example.com', false],
+    ])('should validate the optional email %p (valid: %p)', (email, valid) => {
+      build({ eventId: 'e1', eventType: false })
+      component.participants = [{ firstName: 'John', phone: '1234567890', Email: email } as any]
+      component.validateParticipants()
+      expect(component.validationErrors).toEqual(valid ? [] : [`Row 2: Invalid Email "${email}".`])
+      expect(component.isValidData).toBe(valid)
+    })
+
+    it('should validate a long malformed email without slowing down', () => {
+      build({ eventId: 'e1', eventType: false })
+      component.participants = [{ firstName: 'John', phone: '1234567890', email: `a@${'b'.repeat(50000)}` } as any]
+      const start = Date.now()
+      component.validateParticipants()
+      expect(Date.now() - start).toBeLessThan(100)
+      expect(component.isValidData).toBe(false)
+    })
+
     it('should mark valid data as valid', () => {
       build({ eventId: 'e1', eventType: false })
       component.participants = [{ firstName: 'John', phone: '1234567890' } as any]

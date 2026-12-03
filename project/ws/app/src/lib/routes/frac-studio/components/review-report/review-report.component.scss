@@ -152,7 +152,7 @@
   flex: 1;
 }
 
-.sev { @include fs-severity-chip; }
+@include fs-severity-chip;
 
 .fixed-tag {
   font-size: $v2-font-micro;

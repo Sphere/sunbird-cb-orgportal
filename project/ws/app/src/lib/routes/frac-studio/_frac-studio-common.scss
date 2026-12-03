@@ -96,18 +96,21 @@
   }
 }
 
-@mixin fs-severity-chip {
-  display: inline-block;
-  font-size: $v2-font-micro;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: $v2-status-neutral-bg;
-  color: $v2-status-neutral-text;
+// Emits its own root selector (include at the top level), so the variants need no bare `&`
+@mixin fs-severity-chip($root: '.sev') {
+  #{$root} {
+    display: inline-block;
+    font-size: $v2-font-micro;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: $v2-status-neutral-bg;
+    color: $v2-status-neutral-text;
+  }
 
-  &.sev-B { background: $v2-status-danger-bg; color: $v2-color-danger-btn; }
-  &.sev-M { background: $v2-status-warning-bg; color: $v2-status-warning-text; }
+  #{$root}.sev-B { background: $v2-status-danger-bg; color: $v2-color-danger-btn; }
+  #{$root}.sev-M { background: $v2-status-warning-bg; color: $v2-status-warning-text; }
 }
 
 @mixin fs-error {
