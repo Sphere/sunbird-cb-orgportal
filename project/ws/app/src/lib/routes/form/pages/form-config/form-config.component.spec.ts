@@ -61,6 +61,14 @@ describe('FormConfigComponent', () => {
       expect(component.orgLabel('123')).toBe('Test Org')
     })
 
+    it('sorts root orgs by name, case-insensitively and with numbers in natural order', () => {
+      formApiMock.searchOrganizations.mockReturnValue(of([
+        { value: '1', label: 'zeta' }, { value: '2', label: 'org 10' }, { value: '3', label: 'Alpha' }, { value: '4', label: 'org 9' },
+      ]))
+      component.ngOnInit()
+      expect(component.rootOrgOptions.map(o => o.label)).toEqual(['Alpha', 'org 9', 'org 10', 'zeta'])
+    })
+
     it('sets loading true synchronously before the fetch resolves', () => {
       // A never-resolving observable so we can observe the in-flight state.
       formApiMock.searchOrganizations.mockReturnValue({ subscribe: () => undefined } as any)
@@ -115,6 +123,12 @@ describe('FormConfigComponent', () => {
       component.formsTypeFilter = ''
       component.formsFilter = 'ekshamata'
       expect(component.filteredForms.map(f => f.component)).toEqual(['ekshamata'])
+    })
+
+    it('lists each form type once, sorted alphabetically regardless of case', () => {
+      component.forms = [summary({ type: 'web_layout' }), summary({ type: 'apple' }), summary({ type: 'Banana' }),
+        summary({ type: 'web_layout' })]
+      expect(component.formTypeOptions).toEqual(['apple', 'Banana', 'web_layout'])
     })
 
     it('labels the public root org as Public and falls back to the id for unknown orgs', () => {
