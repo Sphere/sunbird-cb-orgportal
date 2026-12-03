@@ -72,10 +72,9 @@ export class ManageSearchComponent implements OnInit, AfterViewInit, OnDestroy {
         this.jsonText.set(this.formatJson(playlistJson))
     }
 
-    ngAfterViewInit(): Promise<void> {
-        // Returns the promise (Angular ignores lifecycle-hook return values) so
-        // callers/tests can await the dynamic-import-based editor init below.
-        return this.initializeEditor()
+    ngAfterViewInit(): void {
+        // Fire-and-forget, as before: Angular never awaited the returned promise.
+        void this.initializeEditor()
     }
 
     ngOnDestroy(): void {

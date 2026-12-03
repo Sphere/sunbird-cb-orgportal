@@ -32,7 +32,7 @@
   @include fs-sortable-headers;
 }
 
-.sev { @include fs-severity-chip; }
+@include fs-severity-chip;
 
 .imported {
   color: $v2-color-text-secondary;

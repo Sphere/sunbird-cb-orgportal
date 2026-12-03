@@ -11,16 +11,20 @@ export interface FracRef {
 const MAX_RANGE = 80
 
 // All patterns run sticky against an upper-cased, dash-normalised string (spec 6.1 parseRefs)
-const LEVEL = String.raw`\s*@?\s*L(?:EVEL)?\s*([1-5])(?![0-9])`
-const LEVEL_RANGE = new RegExp(String.raw`([A-Z]{1,6})(\d+)\s*@?\s*L(?:EVEL)?\s*([1-5])\s*-\s*L?(?:EVEL)?\s*([1-5])(?![0-9])`, 'y')
+// `\s*(?:@\s*)?` matches the same text as `\s*@?\s*` without two adjacent `\s*` that backtrack (Sonar S5852)
+const LEVEL = String.raw`\s*(?:@\s*)?L(?:EVEL)?\s*([1-5])(?![0-9])`
+const LEVEL_RANGE = new RegExp(
+  String.raw`([A-Z]{1,6})(\d+)\s*(?:@\s*)?L(?:EVEL)?\s*([1-5])\s*-\s*L?(?:EVEL)?\s*([1-5])(?![0-9])`, 'y')
 const CODE_RANGE = /([A-Z]{1,6})(\d+)\s*-\s*([A-Z]{1,6})?(\d+)(?![0-9])/y
 const SINGLE = new RegExp(String.raw`([A-Z]{1,6})(\d+)(?:${LEVEL})?`, 'y')
 const BARE = /(\d+)(?:\s*-\s*(\d+))?(?![0-9])/y
 
 /** "anm 03" → "ANM3". Leading zeros are dropped so "C03" and "C3" compare equal. */
 export function normalizeCode(code: string): string {
-  const m = /^([A-Z]+)\s*0*(\d+)$/.exec(code.trim().toUpperCase())
-  return m ? `${m[1]}${m[2] || '0'}` : code.trim().toUpperCase()
+  // Zeros are stripped after matching: `0*(\d+)` overlapped and backtracked (Sonar S5852). `0+(?=\d)` keeps
+  // the last digit, so "000" → "0" exactly as before.
+  const m = /^([A-Z]+)\s*(\d+)$/.exec(code.trim().toUpperCase())
+  return m ? `${m[1]}${m[2].replace(/^0+(?=\d)/, '') || '0'}` : code.trim().toUpperCase()
 }
 
 /** Most common letter prefix among competency codes ("ANM" for ANM1..ANM40). */

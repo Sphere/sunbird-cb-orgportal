@@ -11,7 +11,8 @@
   </section>
 
   <section class="toolbar">
-    <input class="search-input" type="text" [(ngModel)]="searchText" (ngModelChange)="onSearchChange()"
+    <label class="sr-only" for="org-search">Search organizations</label>
+    <input id="org-search" class="search-input" type="text" [(ngModel)]="searchText" (ngModelChange)="onSearchChange()"
       name="searchText" placeholder="Search by name, channel or id" [disabled]="loading" />
     <span class="result-count" *ngIf="!loading && !loadError">{{ filteredOrgs.length }} organizations</span>
   </section>

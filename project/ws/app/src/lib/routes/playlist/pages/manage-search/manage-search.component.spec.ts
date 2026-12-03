@@ -154,7 +154,9 @@ describe('ManageSearchComponent', () => {
     it('initializes the ace editor when the element ref is present', async () => {
       jest.clearAllMocks()
       ;(component as any).jsonEditorRef = { nativeElement: {} }
-      await component.ngAfterViewInit()
+      const init = jest.spyOn(component as any, 'initializeEditor')
+      component.ngAfterViewInit()
+      await init.mock.results[0].value
       expect(mockAceEditor.setTheme).toHaveBeenCalledWith('ace/theme/chrome')
       expect(mockAceEditor.setOptions).toHaveBeenCalled()
       expect(mockAceEditor.setReadOnly).toHaveBeenCalledWith(false)
@@ -165,7 +167,9 @@ describe('ManageSearchComponent', () => {
     it('routes editor change events through onJsonChange', async () => {
       jest.clearAllMocks()
       ;(component as any).jsonEditorRef = { nativeElement: {} }
-      await component.ngAfterViewInit()
+      const init = jest.spyOn(component as any, 'initializeEditor')
+      component.ngAfterViewInit()
+      await init.mock.results[0].value
       const onSpy = mockAceEditor.on as jest.Mock
       const changeHandler = onSpy.mock.calls[0][1]
       mockAceEditor.getValue.mockReturnValue('{"x":1}')
