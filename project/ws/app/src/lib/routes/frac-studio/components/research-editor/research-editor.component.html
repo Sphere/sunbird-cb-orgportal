@@ -98,8 +98,8 @@
                 </svg>
               </a>
               <ng-template #noLink>
-                <span class="open-source none" tabindex="0" [attr.aria-describedby]="'no-link-' + row.index"
-                  aria-label="View source unavailable">
+                <span class="open-source none" role="button" aria-disabled="true" tabindex="0"
+                  [attr.aria-describedby]="'no-link-' + row.index" aria-label="View source unavailable">
                   <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
                     <path fill="currentColor" d="M14 3h7v7h-2V6.41l-9.29 9.3-1.42-1.42L17.59 5H14V3zM5 5h6v2H7v10h10v-4h2v6H5V5z" />
                   </svg>

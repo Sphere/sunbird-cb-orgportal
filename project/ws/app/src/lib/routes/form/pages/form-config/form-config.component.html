@@ -68,8 +68,9 @@
 
     <div class="selectors-grid selectors-grid--org" *ngIf="accessType === 'private'">
       <div class="select-field">
-        <input class="filter-input" type="text" [(ngModel)]="createOrgFilter" name="createOrgFilter"
-          placeholder="Search org by name or id" aria-label="Search organizations" />
+        <label class="sr-only" for="createOrgFilter">Search organizations</label>
+        <input id="createOrgFilter" class="filter-input" type="text" [(ngModel)]="createOrgFilter" name="createOrgFilter"
+          placeholder="Search org by name or id" />
       </div>
       <div class="select-field">
         <div class="custom-select-wrapper">
@@ -107,9 +108,9 @@
 
       <div class="upload-box" *ngIf="startFrom === 'upload'">
         <!-- Input inside the label so :focus-within shows a focus ring for keyboard users -->
-        <label class="secondary-btn upload-box__pick">
+        <label class="secondary-btn upload-box__pick" for="upload-json-file">
           <mat-icon>upload_file</mat-icon> {{ uploadedData ? 'Choose another file' : 'Choose JSON file' }}
-          <input class="visually-hidden" type="file" accept=".json,application/json"
+          <input id="upload-json-file" class="visually-hidden" type="file" accept=".json,application/json"
             (change)="onUploadFileSelected($event)" />
         </label>
         <p class="upload-box__hint" *ngIf="!uploadFileName">
@@ -177,8 +178,9 @@
 
     <div class="selectors-grid selectors-grid--org" *ngIf="scope === 'org'">
       <div class="select-field">
-        <input class="filter-input" type="text" [(ngModel)]="browseOrgFilter" name="browseOrgFilter"
-          placeholder="Search org by name or id" aria-label="Search organizations" />
+        <label class="sr-only" for="browseOrgFilter">Search organizations</label>
+        <input id="browseOrgFilter" class="filter-input" type="text" [(ngModel)]="browseOrgFilter" name="browseOrgFilter"
+          placeholder="Search org by name or id" />
       </div>
       <div class="select-field">
         <div class="custom-select-wrapper">
@@ -194,8 +196,9 @@
     </div>
 
     <div class="table-toolbar" *ngIf="forms.length">
-      <input class="filter-input" type="text" [(ngModel)]="formsFilter" name="formsFilter"
-        placeholder="Filter by type, component, framework or org" aria-label="Filter forms" />
+      <label class="sr-only" for="formsFilter">Filter forms</label>
+      <input id="formsFilter" class="filter-input" type="text" [(ngModel)]="formsFilter" name="formsFilter"
+        placeholder="Filter by type, component, framework or org" />
       <div class="custom-select-wrapper type-filter">
         <label class="select-label" for="type-filter">Type</label>
         <select id="type-filter" class="custom-select" [(ngModel)]="formsTypeFilter" name="formsTypeFilter">
