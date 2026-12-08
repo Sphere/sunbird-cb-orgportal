@@ -36,6 +36,8 @@ export class SelectCompetenciesComponent implements OnInit {
 
     readonly loading = signal(false)
     readonly searchTerm = signal('')
+    /** "Make course mandatory": ticked, every level needs a course on the next page */
+    readonly courseMandatory = signal(true)
     private readonly preselectedCompetencyOrderMap = new Map<string, number>()
 
     private readonly destroyRef = inject(DestroyRef)
@@ -48,7 +50,34 @@ export class SelectCompetenciesComponent implements OnInit {
             this.state.getExistingCompetencyCodes().map(code => String(code).trim().toUpperCase())
         )
         this.buildPreselectedCompetencyOrderMap()
+        // Keep the choice made earlier in this session; otherwise a saved playlist with an empty
+        // level was saved with courses optional, so start unticked
+        this.courseMandatory.set(this.state.getCourseMandatory() ?? !this.savedPlaylistHasEmptyLevel())
         this.loadCompetencies()
+    }
+
+    onCourseMandatoryChange(checked: boolean): void {
+        this.courseMandatory.set(checked)
+    }
+
+    /** True when a saved competency has a level without a course */
+    private savedPlaylistHasEmptyLevel(): boolean {
+        const payload = this.state.getExistingCompetencyPlaylist()?.dataSource?.payload
+        if (!Array.isArray(payload)) {
+            return false
+        }
+        return payload.some(item => {
+            if (!item || typeof item !== 'object') {
+                return false
+            }
+            const entry = item as Record<string, unknown>
+            // Same two shapes as buildPreselectedCompetencyOrderMap: the competency itself, or wrapped in an object
+            const comp = 'code' in entry
+                ? entry
+                : Object.values(entry).find(v => !!v && typeof v === 'object') as Record<string, unknown> | undefined
+            const levels = comp?.['levels']
+            return Array.isArray(levels) && levels.some(l => !(l as { courseId?: string } | null)?.courseId)
+        })
     }
 
     /** Builds payload-order map for existing playlist competencies by code */
@@ -280,6 +309,7 @@ export class SelectCompetenciesComponent implements OnInit {
     onAssignCourses(): void {
         const selectedInListOrder = this.allCompetencies().filter(c => this.selection.isSelected(c))
         this.state.setSelectedCompetencies(selectedInListOrder)
+        this.state.setCourseMandatory(this.courseMandatory())
         this.router.navigate([PLAYLIST_ROUTES.MANAGE_COMPETENCY_ORDER])
     }
 }

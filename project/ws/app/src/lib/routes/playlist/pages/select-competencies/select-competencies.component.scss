@@ -18,3 +18,22 @@
     width: auto;
     padding-left: 16px !important;
 }
+// "Make course mandatory" checkbox in the top bar, left of Assign courses
+.course-mandatory {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 24px;
+    font-family: 'Roboto', sans-serif;
+    font-size: 14px;
+    color: #000;
+    cursor: pointer;
+
+    input {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        accent-color: #1C5D95;
+        cursor: pointer;
+    }
+}

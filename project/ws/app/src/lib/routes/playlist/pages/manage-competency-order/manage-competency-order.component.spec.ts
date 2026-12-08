@@ -47,6 +47,8 @@ describe('ManageCompetencyOrderComponent', () => {
     dialogMock = { open: jest.fn() }
     stateMock = {
       getSelectedCompetencies: jest.fn().mockReturnValue([]),
+      getCourseMandatory: jest.fn().mockReturnValue(null),
+      setCourseMandatory: jest.fn(),
       getExistingCompetencyPlaylist: jest.fn().mockReturnValue(null),
       setSelectedCompetencies: jest.fn(),
       getFilters: jest.fn().mockReturnValue({ role: ['ROLE1'] }),
@@ -548,6 +550,49 @@ describe('ManageCompetencyOrderComponent', () => {
       component.selectedCompetency.set(second)
       component.onAssignCourses()
       expect(component.allCompetenciesComplete()).toBe(true)
+    })
+  })
+
+  describe('when "Make course mandatory" is unticked', () => {
+    const full = [{ level: 1, courseId: 'a' }, { level: 2, courseId: 'b' }]
+
+    beforeEach(() => {
+      stateMock.getCourseMandatory.mockReturnValue(false)
+    })
+
+    it('reads the choice from the playlist state, defaulting to mandatory', () => {
+      expect(component.courseMandatory).toBe(false)
+      stateMock.getCourseMandatory.mockReturnValue(null)
+      expect(component.courseMandatory).toBe(true)
+    })
+
+    it('enables Save straight away, without assigning courses', () => {
+      stateMock.getSelectedCompetencies.mockReturnValue([makeCompetency({ id: '1' }), makeCompetency({ id: '2' })])
+      component.ngOnInit()
+      expect(component.allCompetenciesComplete()).toBe(true)
+    })
+
+    it('ticks only the competencies that have every course', () => {
+      expect(component.isCompetencyComplete(makeCompetency({ levels: full }) as any)).toBe(true)
+      expect(component.isCompetencyComplete(makeCompetency({ levels: [{ level: 1, courseId: 'a' }, { level: 2 }] }) as any)).toBe(false)
+      expect(component.isCompetencyComplete(makeCompetency({ levels: [] }) as any)).toBe(false)
+    })
+
+    it('does not auto-save after a reorder', () => {
+      stateMock.getSelectedCompetencies.mockReturnValue([makeCompetency({ id: '1' }), makeCompetency({ id: '2' })])
+      component.ngOnInit()
+      component.onDrop({ previousIndex: 0, currentIndex: 1 } as any)
+      expect(playlistApiMock.savePlaylist).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [false, 'Learners will now see the updated competencies on their home screen.'],
+      [null, 'Learners will now see the updated competencies and assigned courses on their home screen.'],
+    ])('shows the matching success message (mandatory choice: %p)', async (choice, message) => {
+      stateMock.getCourseMandatory.mockReturnValue(choice)
+      dialogMock.open.mockReturnValue({ afterClosed: () => of(undefined) })
+      await component.onSave()
+      expect(dialogMock.open).toHaveBeenCalledWith(expect.anything(), { data: { title: 'Competency Updated', message } })
     })
   })
 })

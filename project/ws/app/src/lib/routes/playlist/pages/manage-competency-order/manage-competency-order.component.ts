@@ -62,7 +62,9 @@ export class ManageCompetencyOrderComponent implements OnInit {
     readonly allCompetenciesComplete = computed(() => {
         this._completionTick() // reactive dependency — bumped whenever coursesAssigned changes
         const comps = this.competencies()
-        return comps.length > 0 && comps.every((c: SelectableCompetency) => this.isCompetencyComplete(c))
+        if (comps.length === 0) return false
+        // Courses optional ("Make course mandatory" unticked): Save is enabled straight away
+        return !this.courseMandatory || comps.every((c: SelectableCompetency) => this.isCompetencyComplete(c))
     })
 
     // Cache for competency-specific courses: Map<competencyId, Course[]>
@@ -359,7 +361,17 @@ export class ManageCompetencyOrderComponent implements OnInit {
     isCurrentCompetencyComplete(): boolean {
         const sel = this.selectedCompetency()
         if (!sel?.levels) return false
-        return sel.levels.every((l: CompetencyLevel) => !!l.courseId)
+        return this.hasAllCourses(sel)
+    }
+
+    /** From the "Make course mandatory" checkbox on Select Competencies; ticked unless the user unticked it */
+    get courseMandatory(): boolean {
+        return this.state.getCourseMandatory() ?? true
+    }
+
+    /** True when every level of the competency has a course */
+    hasAllCourses(competency: SelectableCompetency): boolean {
+        return !!competency.levels?.length && competency.levels.every((l: CompetencyLevel) => !!l.courseId)
     }
 
     /**
@@ -386,6 +398,8 @@ export class ManageCompetencyOrderComponent implements OnInit {
         if (!competency) return false
         // Only return true if explicitly marked as assigned via "Assign courses" button
         // This prevents auto-check when dropdowns are filled
+        // Courses optional: there is no Assign step, so the tick just shows which competencies have every course
+        if (!this.courseMandatory) return this.hasAllCourses(competency)
         return competency.coursesAssigned === true
     }
 
@@ -452,7 +466,10 @@ export class ManageCompetencyOrderComponent implements OnInit {
                     this.saving.set(false)
                     this.showSuccess(
                         'Competency Updated',
-                        'Learners will now see the updated competencies and assigned courses on their home screen.',
+                        this.courseMandatory
+                            ? 'Learners will now see the updated competencies and assigned courses on their home screen.'
+                            // Courses optional: some competencies may have no courses, so don't promise them
+                            : 'Learners will now see the updated competencies on their home screen.',
                     )
                 },
                 error: (error: Error) => {
@@ -483,8 +500,9 @@ export class ManageCompetencyOrderComponent implements OnInit {
      * We only do this if all competencies are complete (to avoid saving incomplete data).
      */
     private autoSaveOrder(): void {
-        // Don't auto-save if not all competencies are complete
-        if (!this.allCompetenciesComplete()) {
+        // Don't auto-save if not all competencies are complete. With courses optional Save is always
+        // enabled, so a reorder waits for the user to press Save instead of saving on its own.
+        if (!this.courseMandatory || !this.allCompetenciesComplete()) {
             return
         }
 

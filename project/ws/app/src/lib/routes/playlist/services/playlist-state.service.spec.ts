@@ -15,6 +15,16 @@ describe('PlaylistStateService', () => {
     expect(service).toBeTruthy()
   })
 
+  describe('course mandatory choice', () => {
+    it('is null until set, keeps the value, and resets with clearState', () => {
+      expect(service.getCourseMandatory()).toBeNull()
+      service.setCourseMandatory(false)
+      expect(service.getCourseMandatory()).toBe(false)
+      service.clearState()
+      expect(service.getCourseMandatory()).toBeNull()
+    })
+  })
+
   describe('filters', () => {
     it('returns null by default', () => {
       expect(service.getFilters()).toBeNull()
