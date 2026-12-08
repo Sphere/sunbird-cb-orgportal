@@ -6,6 +6,11 @@
             <span>Back</span>
         </button>
         <div class="header-spacer"></div>
+        <label class="course-mandatory" for="courseMandatory">
+            <input type="checkbox" id="courseMandatory" [checked]="courseMandatory()"
+                (change)="onCourseMandatoryChange($any($event.target).checked)" />
+            Make course mandatory
+        </label>
         <button class="next-btn" [disabled]="selection.selected.length === 0" (click)="onAssignCourses()">
             Assign courses
         </button>

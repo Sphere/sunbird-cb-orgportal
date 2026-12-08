@@ -17,8 +17,8 @@
     <h1 class="page-title">Manage Competency Order</h1>
     <p class="page-subtitle">Assign courses to competency levels and set the display order of competencies.</p>
 
-    <!-- Assign Courses Button -->
-    <div class="action-row">
+    <!-- Assign Courses Button: only when "Make course mandatory" was ticked; otherwise Save is enabled directly -->
+    <div class="action-row" *ngIf="courseMandatory">
         <button class="assign-btn"
             [disabled]="!selectedCompetency() || !isCurrentCompetencyComplete() || allCompetenciesComplete()"
             (click)="onAssignCourses()" *appHideForViewOnly>

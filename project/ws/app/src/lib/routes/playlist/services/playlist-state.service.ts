@@ -64,6 +64,9 @@ export class PlaylistStateService {
     private readonly selectedCompetenciesSubject = new BehaviorSubject<SelectableCompetency[]>([])
     public selectedCompetencies$ = this.selectedCompetenciesSubject.asObservable()
 
+    // null = not chosen yet in this session; the Select Competencies page decides the default
+    private readonly courseMandatorySubject = new BehaviorSubject<boolean | null>(null)
+
     constructor() { }
 
     /** Returns the state slice for a course context, creating it on first use */
@@ -233,6 +236,16 @@ export class PlaylistStateService {
         this.selectedCompetenciesSubject.next([])
     }
 
+    /** Stores the "Make course mandatory" choice from the Select Competencies page */
+    setCourseMandatory(value: boolean): void {
+        this.courseMandatorySubject.next(value)
+    }
+
+    /** The "Make course mandatory" choice; null until the user reaches Select Competencies */
+    getCourseMandatory(): boolean | null {
+        return this.courseMandatorySubject.value
+    }
+
     /**
      * Compares currently selected roles with the roles defined in the existing playlist.
      * Helps determine if an update is needed or if a new playlist should be created.
@@ -332,6 +345,7 @@ export class PlaylistStateService {
         this.existingCompetencyCodesSubject.next([])
         this.existingSearchPlaylistSubject.next(null)
         this.clearSelectedCompetencies()
+        this.courseMandatorySubject.next(null)
         this.clearCourseCache()
         this.clearCompetencyCache()
     }

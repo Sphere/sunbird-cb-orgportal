@@ -49,6 +49,8 @@ describe('SelectCompetenciesComponent', () => {
       'setCachedCompetencies',
       'getSelectedCompetencies',
       'setSelectedCompetencies',
+      'getCourseMandatory',
+      'setCourseMandatory',
     ])
     mockRouter = createSpyObj('Router', ['navigate'])
 
@@ -344,5 +346,41 @@ describe('SelectCompetenciesComponent', () => {
 
     expect(mockState.setSelectedCompetencies).toHaveBeenCalledWith([row])
     expect(mockRouter.navigate).toHaveBeenCalledWith([PLAYLIST_ROUTES.MANAGE_COMPETENCY_ORDER])
+  })
+
+  describe('Make course mandatory checkbox', () => {
+    it('starts ticked when there is no earlier choice or saved playlist', async () => {
+      await configureTestingModule()
+      fixture.detectChanges()
+      expect(component.courseMandatory()).toBe(true)
+    })
+
+    it('keeps the choice made earlier in this session', async () => {
+      mockState.getCourseMandatory.mockReturnValue(false)
+      await configureTestingModule()
+      fixture.detectChanges()
+      expect(component.courseMandatory()).toBe(false)
+    })
+
+    it.each([
+      ['a saved level without a course', [{ code: 'C1', levels: [{ level: 1, courseId: 'x' }, { level: 2 }] }], false],
+      ['every saved level with a course', [{ code: 'C1', levels: [{ level: 1, courseId: 'x' }] }], true],
+      ['a wrapped saved competency missing a course', [{ wrapper: { code: 'C1', levels: [{ level: 1 }] } }], false],
+      ['payload entries that are not objects', [null, 'C1'], true],
+    ])('starts from the saved playlist: %s', async (_label, payload, expected) => {
+      mockState.getExistingCompetencyPlaylist.mockReturnValue({ dataSource: { payload } } as any)
+      await configureTestingModule()
+      fixture.detectChanges()
+      expect(component.courseMandatory()).toBe(expected)
+    })
+
+    it('passes the choice on when assigning courses', async () => {
+      await configureTestingModule()
+      fixture.detectChanges()
+      component.onCourseMandatoryChange(false)
+      component.selection.select(component.allCompetencies()[0])
+      component.onAssignCourses()
+      expect(mockState.setCourseMandatory).toHaveBeenCalledWith(false)
+    })
   })
 })
