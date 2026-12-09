@@ -11,7 +11,13 @@ import {
   NOTIFICATION_ROUTES,
   NotificationKind,
 } from '../../constants/notifications.constants'
-import { NotificationApiService, NotificationItem, NotificationOrg, NotificationUser } from '../../services/notification-api.service'
+import {
+  NotificationApiService,
+  NotificationItem,
+  NotificationOrg,
+  NotificationUser,
+  PartialList,
+} from '../../services/notification-api.service'
 import { SendNotificationComponent } from './send-notification.component'
 
 describe('SendNotificationComponent', () => {
@@ -31,17 +37,21 @@ describe('SendNotificationComponent', () => {
     { id: 'u2', name: 'Zara', contact: '' },
   ]
 
+  /** A complete (not truncated) list, as the paged API calls return it. */
+  const page = <T>(list: T[]): PartialList<T> => ({ items: list, total: list.length, truncated: false })
+
   const setup = (kind?: NotificationKind) => {
     api = createSpyObj<NotificationApiService>('NotificationApiService', [
-      'getOrganisations', 'getCourses', 'getCompetencies', 'getPrograms', 'getPositions', 'getOrgUsers',
+      'getOrganisations', 'getCourses', 'getCompetencies', 'getOrgCompetencies', 'getPrograms', 'getPositions', 'getOrgUsers',
       'sendNotification', 'sendCertificateNotification',
     ])
     api.getOrganisations.mockReturnValue(of(orgs))
-    api.getCourses.mockReturnValue(of(items))
+    api.getCourses.mockReturnValue(of(page(items)))
     api.getCompetencies.mockReturnValue(of(items))
+    api.getOrgCompetencies.mockReturnValue(of(items))
     api.getPrograms.mockReturnValue(of(items))
-    api.getPositions.mockReturnValue(of(['ANM', 'GNM']))
-    api.getOrgUsers.mockReturnValue(of(users))
+    api.getPositions.mockReturnValue(of(page(['ANM', 'GNM'])))
+    api.getOrgUsers.mockReturnValue(of(page(users)))
     router = createSpyObj<Router>('Router', ['navigateByUrl'])
     snackBar = createSpyObj<MatSnackBar>('MatSnackBar', ['open'])
 
@@ -69,7 +79,11 @@ describe('SendNotificationComponent', () => {
   }
 
   describe('course (default kind)', () => {
-    beforeEach(() => setup('course'))
+    // The Course list is searched on the server after a debounce, so the first page arrives once it has passed.
+    beforeEach(fakeAsync(() => {
+      setup('course')
+      tick(NOTIFICATION_LIMITS.SEARCH_DEBOUNCE_MS)
+    }))
 
     it('should load organisations and courses, and prefill the default message', () => {
       expect(component.kind).toBe('course')
@@ -90,6 +104,23 @@ describe('SendNotificationComponent', () => {
       expect(component.imageFailed).toBe(false)
       component.selectItem('do_2')
       expect(component.form.controls.imageUrl.value).toBe('')
+    })
+
+    it('previewImage should follow a valid Image URL, fall back to the item image, and retry a failed image on edit', () => {
+      component.selectItem('do_1')
+      expect(component.previewImage).toBe('https://img/1.png')
+
+      component.form.controls.imageUrl.setValue(' https://img/custom.png ')
+      expect(component.previewImage).toBe('https://img/custom.png')
+
+      component.imageFailed = true
+      component.form.controls.imageUrl.setValue('https://img/oth')
+      expect(component.imageFailed).toBe(false)
+
+      component.form.controls.imageUrl.setValue('not a url')
+      expect(component.previewImage).toBe('https://img/1.png')
+      component.form.controls.imageUrl.setValue('')
+      expect(component.previewImage).toBe('https://img/1.png')
     })
 
     it('should load positions when an organisation is picked and clear them when it changes', () => {
@@ -125,9 +156,9 @@ describe('SendNotificationComponent', () => {
     })
 
     it('should show the item placeholder for course', () => {
-      expect(component.itemPlaceholder).toBe('Select Course')
+      expect(component.itemPlaceholderText).toBe('Select Course')
       component.loadingItems = true
-      expect(component.itemPlaceholder).toBe('Loading...')
+      expect(component.itemPlaceholderText).toBe('Loading...')
     })
 
     it('should summarise positions', () => {
@@ -149,12 +180,27 @@ describe('SendNotificationComponent', () => {
     it.each([
       { key: 'org' as const, term: 'beta', field: 'filteredOrganisations' as const, expected: [orgs[1]] },
       { key: 'org' as const, term: 'ORG1', field: 'filteredOrganisations' as const, expected: [orgs[0]] },
-      { key: 'item' as const, term: 'two', field: 'filteredItems' as const, expected: [items[1]] },
-      { key: 'item' as const, term: 'do_1', field: 'filteredItems' as const, expected: [items[0]] },
     ])('onSearch($key, "$term") should filter $field', ({ key, term, field, expected }) => {
       component.onSearch(key, term)
       expect(component[field]).toEqual(expected)
     })
+
+    it('onSearch(item) should search courses on the server once typing pauses, and replace the list', fakeAsync(() => {
+      const found = [{ identifier: 'do_9', name: 'Nursing basics', image: '' }]
+      api.getCourses.mockClear()
+      api.getCourses.mockReturnValue(of(page(found)))
+
+      component.onSearch('item', 'nur')
+      component.onSearch('item', ' nursing ')
+      expect(api.getCourses).not.toHaveBeenCalled()
+      tick(NOTIFICATION_LIMITS.SEARCH_DEBOUNCE_MS)
+
+      expect(api.getCourses).toHaveBeenCalledTimes(1)
+      expect(api.getCourses).toHaveBeenCalledWith('nursing')
+      expect(component.itemSearch).toBe(' nursing ')
+      expect(component.items).toEqual(found)
+      expect(component.filteredItems).toEqual(found)
+    }))
 
     it('onSearch should filter positions', () => {
       component.selectOrg('org1')
@@ -200,8 +246,9 @@ describe('SendNotificationComponent', () => {
         { scenario: 'do nothing when the open dropdown has no wrapper', open: 'item', inside: false, expected: 'item' },
       ])('onDocumentClick should $scenario', ({ open, inside, expected }) => {
         component.openDropdown = open
-        const target = inside ? fixture.nativeElement.querySelector('#inside') : document.body
-        component.onDocumentClick({ target } as unknown as MouseEvent)
+        const inner: HTMLElement = fixture.nativeElement.querySelector('#inside')
+        const path = inside ? [inner, inner.parentElement, document.body] : [document.body]
+        component.onDocumentClick({ composedPath: () => path } as unknown as MouseEvent)
         expect(component.openDropdown).toBe(expected)
       })
     })
@@ -300,30 +347,40 @@ describe('SendNotificationComponent', () => {
   })
 
   describe('route kind', () => {
-    it('should fall back to course when the route has no kind', () => {
+    it('should fall back to course when the route has no kind', fakeAsync(() => {
       setup()
+      tick(NOTIFICATION_LIMITS.SEARCH_DEBOUNCE_MS)
       expect(component.kind).toBe('course')
-      expect(api.getCourses).toHaveBeenCalled()
-    })
+      expect(api.getCourses).toHaveBeenCalledWith('')
+    }))
 
-    it('should load competencies for the competency kind', () => {
+    it("should load the picked organisation's competencies for the competency kind", () => {
       setup('competency')
       expect(component.config).toBe(NOTIFICATION_KIND_CONFIG.competency)
-      expect(api.getCompetencies).toHaveBeenCalled()
+      expect(component.itemsNeedOrg).toBe(true)
+      expect(api.getOrgCompetencies).not.toHaveBeenCalled()
+      expect(component.itemPlaceholderText).toBe('Select an organisation first')
+
+      component.selectOrg('org1')
+      expect(api.getOrgCompetencies).toHaveBeenCalledWith('org1')
+      expect(api.getCompetencies).not.toHaveBeenCalled()
+      expect(component.items).toEqual(items)
     })
   })
 
   describe('load failures', () => {
-    it('should clear organisations and items when their loads fail', () => {
+    it('should clear organisations and items when their loads fail', fakeAsync(() => {
       setup('course')
       api.getOrganisations.mockReturnValue(throwError(() => new Error('x')))
       api.getCourses.mockReturnValue(throwError(() => new Error('x')))
       component.ngOnInit()
+      tick(NOTIFICATION_LIMITS.SEARCH_DEBOUNCE_MS)
       expect(component.organisations).toEqual([])
       expect(component.filteredOrganisations).toEqual([])
       expect(component.items).toEqual([])
       expect(component.filteredItems).toEqual([])
-    })
+      expect(component.itemsError).toBe(true)
+    }))
   })
 
   describe('program kind', () => {
@@ -332,16 +389,25 @@ describe('SendNotificationComponent', () => {
     it('should wait for an organisation before loading programs', () => {
       expect(api.getPrograms).not.toHaveBeenCalled()
       expect(component.itemsNeedOrg).toBe(true)
-      expect(component.itemPlaceholder).toBe('Select an organisation first')
+      expect(component.itemPlaceholderText).toBe('Select an organisation first')
       component.toggleDropdown('item')
       expect(component.openDropdown).toBeNull()
+    })
+
+    it.each([
+      { term: 'two', expected: [items[1]] },
+      { term: 'DO_1', expected: [items[0]] },
+    ])('onSearch(item, "$term") should filter the loaded programs by name or id', ({ term, expected }) => {
+      component.selectOrg('org1')
+      component.onSearch('item', term)
+      expect(component.filteredItems).toEqual(expected)
     })
 
     it('should load programs for the picked organisation and clear the item on change', () => {
       component.selectOrg('org1')
       expect(api.getPrograms).toHaveBeenCalledWith('org1')
       expect(component.items).toEqual(items)
-      expect(component.itemPlaceholder).toBe('Select Program')
+      expect(component.itemPlaceholderText).toBe('Select Program')
 
       component.selectItem('do_1')
       component.selectOrg('org2')
@@ -430,12 +496,12 @@ describe('SendNotificationComponent', () => {
     })
 
     it('should cancel an older users load when the organisation changes', () => {
-      const slow = new Subject<NotificationUser[]>()
+      const slow = new Subject<PartialList<NotificationUser>>()
       api.getOrgUsers.mockReturnValueOnce(slow)
       component.selectOrg('org1')
       expect(component.loadingUsers).toBe(true)
       component.selectOrg('org2')
-      slow.next([{ id: 'stale', name: 'Stale', contact: '' }])
+      slow.next(page([{ id: 'stale', name: 'Stale', contact: '' }]))
       expect(component.users).toEqual(users)
     })
   })

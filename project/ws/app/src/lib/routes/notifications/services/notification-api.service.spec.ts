@@ -9,7 +9,7 @@ import {
   NOTIFICATION_LIMITS,
   NotificationKind,
 } from '../constants/notifications.constants'
-import { NotificationApiService, NotificationItem, TopicSendResult } from './notification-api.service'
+import { NotificationApiService, NotificationItem, PartialList, TopicSendResult } from './notification-api.service'
 
 describe('NotificationApiService', () => {
   let service: NotificationApiService
@@ -79,8 +79,11 @@ describe('NotificationApiService', () => {
 
       const req = httpMock.expectOne(API_END_POINTS.COURSE_SEARCH)
       expect(req.request.body.request.filters).toEqual({ primaryCategory: ['Course'], status: ['Live'] })
+      expect(req.request.body.request).toEqual(expect.objectContaining({ limit: NOTIFICATION_LIMITS.CONTENT_PAGE_SIZE, offset: 0 }))
+      expect('query' in req.request.body.request).toBe(false)
       req.flush({
         result: {
+          count: 5,
           content: [
             { identifier: 'c1', name: 'One', posterImage: 'poster.png', appIcon: 'icon.png' },
             { identifier: 'c2', name: 'Two', appIcon: 'icon2.png' },
@@ -91,18 +94,33 @@ describe('NotificationApiService', () => {
         },
       })
 
-      expect(result).toEqual([
-        { identifier: 'c1', name: 'One', image: 'poster.png' },
-        { identifier: 'c2', name: 'Two', image: 'icon2.png' },
-        { identifier: 'c3', name: 'Three', image: '' },
-      ])
+      expect(result).toEqual({
+        items: [
+          { identifier: 'c1', name: 'One', image: 'poster.png' },
+          { identifier: 'c2', name: 'Two', image: 'icon2.png' },
+          { identifier: 'c3', name: 'Three', image: '' },
+        ],
+        total: 5,
+        truncated: false,
+      })
+    })
+
+    it('should send the trimmed query and offset, and flag more pages', () => {
+      let result: unknown
+      service.getCourses('  nursing ', 50).subscribe(res => (result = res))
+
+      const req = httpMock.expectOne(API_END_POINTS.COURSE_SEARCH)
+      expect(req.request.body.request).toEqual(expect.objectContaining({ query: 'nursing', offset: 50 }))
+      req.flush({ result: { count: 120, content: [{ identifier: 'c51', name: 'Fifty one' }] } })
+
+      expect(result).toEqual({ items: [{ identifier: 'c51', name: 'Fifty one', image: '' }], total: 120, truncated: true })
     })
 
     it('should return an empty list when the response has no content', () => {
       let result: unknown
       service.getCourses().subscribe(res => (result = res))
       httpMock.expectOne(API_END_POINTS.COURSE_SEARCH).flush(null)
-      expect(result).toEqual([])
+      expect(result).toEqual({ items: [], total: 0, truncated: false })
     })
   })
 
@@ -187,6 +205,39 @@ describe('NotificationApiService', () => {
     })
   })
 
+  describe('getOrgCompetencies', () => {
+    it("should list the competencies in the organisation's competency playlists once each, English name first", () => {
+      let result: unknown
+      service.getOrgCompetencies('org1').subscribe(res => (result = res))
+
+      const req = httpMock.expectOne(API_END_POINTS.PLAYLIST_SEARCH)
+      expect(req.request.body).toEqual({ request: { filters: { orgId: 'org1' } } })
+      req.flush({
+        result: {
+          playlist: [
+            { language: 'hi', dataSource: { type: 'competency', payload: [{ id: 7, name: 'प्रसव' }] } },
+            { language: 'en', dataSource: { type: 'competency', payload: [{ id: 7, name: 'Normal delivery' }, { id: ' 3 ', name: ' AMTSL ' }] } },
+            { language: 'en', dataSource: { type: 'static', payload: [{ id: 99, name: 'Course playlist' }] } },
+            { language: 'en', dataSource: { type: 'competency', payload: { not: 'a list' } } },
+            { language: 'en', dataSource: { type: 'competency', payload: [{ id: 5 }, { name: 'No id' }, null] } },
+          ],
+        },
+      })
+
+      expect(result).toEqual([
+        { identifier: '3', name: 'AMTSL', image: NOTIFICATION_DEFAULT_LOGOS.COMPETENCY },
+        { identifier: '7', name: 'Normal delivery', image: NOTIFICATION_DEFAULT_LOGOS.COMPETENCY },
+      ])
+    })
+
+    it('should return an empty list for an empty response', () => {
+      let result: unknown
+      service.getOrgCompetencies('org1').subscribe(res => (result = res))
+      httpMock.expectOne(API_END_POINTS.PLAYLIST_SEARCH).flush(null)
+      expect(result).toEqual([])
+    })
+  })
+
   describe('getPositions', () => {
     it('should return the distinct, non-blank designations sorted', () => {
       let result: unknown
@@ -208,11 +259,11 @@ describe('NotificationApiService', () => {
         },
       })
 
-      expect(result).toEqual(['ANM', 'Nurse'])
+      expect(result).toEqual({ items: ['ANM', 'Nurse'], total: 5, truncated: false })
     })
 
-    it('should page through users up to the scan limit', () => {
-      let result: string[] = []
+    it('should page through users up to the scan limit and flag the list as truncated', () => {
+      let result: PartialList<string> = { items: [], total: 0, truncated: false }
       service.getPositions('org1').subscribe(res => (result = res))
 
       const pageSize = NOTIFICATION_LIMITS.USER_PAGE_SIZE
@@ -229,14 +280,16 @@ describe('NotificationApiService', () => {
       expect(pages.map(p => p.request.body.request.offset)).toEqual(offsets)
       pages.forEach((page, i) => page.flush({ result: { response: { content: [designation(`P${i + 1}`)] } } }))
 
-      expect(result.length).toBe(offsets.length + 1)
+      expect(result.items.length).toBe(offsets.length + 1)
+      expect(result.total).toBe(NOTIFICATION_LIMITS.POSITION_SCAN_MAX_USERS + 500)
+      expect(result.truncated).toBe(true)
     })
 
     it('should treat a response without a count as a single page', () => {
       let result: unknown
       service.getPositions('org1').subscribe(res => (result = res))
       httpMock.expectOne(API_END_POINTS.USER_SEARCH).flush({})
-      expect(result).toEqual([])
+      expect(result).toEqual({ items: [], total: 0, truncated: false })
     })
   })
 
@@ -259,11 +312,15 @@ describe('NotificationApiService', () => {
         },
       })
 
-      expect(result).toEqual([
-        { id: 'u2', name: 'Amit', contact: '******1234' },
-        { id: 'u3', name: 'Unnamed user', contact: '' },
-        { id: 'u1', name: 'Zara K', contact: 'z***@x.com' },
-      ])
+      expect(result).toEqual({
+        items: [
+          { id: 'u2', name: 'Amit', contact: '******1234' },
+          { id: 'u3', name: 'Unnamed user', contact: '' },
+          { id: 'u1', name: 'Zara K', contact: 'z***@x.com' },
+        ],
+        total: 4,
+        truncated: false,
+      })
     })
   })
 
@@ -307,22 +364,22 @@ describe('NotificationApiService', () => {
       })
     })
 
-    it('should send one call per sanitised position topic, once per unique topic', () => {
+    it('should send one call per sanitised, lowercased position topic (as the mobile app subscribes), once per unique topic', () => {
       pushSvc.sendByTopic.mockReturnValue(of({}))
-      const results = send('course', ['Bsc nursing', 'Bsc_nursing', 'ANM'])
+      const results = send('course', ['Bsc nursing', 'BSC_Nursing', 'ANM/MPW'])
 
-      expect(results.map(r => r.topic).sort()).toEqual(['org1_ANM', 'org1_Bsc_nursing'])
+      expect(results.map(r => r.topic).sort()).toEqual(['org1_anm_mpw', 'org1_bsc_nursing'])
       expect(pushSvc.sendByTopic).toHaveBeenCalledTimes(2)
       expect('imageUrl' in pushSvc.sendByTopic.mock.calls[0][0]).toBe(false)
     })
 
     it('should report failed topics without stopping the others', () => {
-      pushSvc.sendByTopic.mockImplementation(req => (req.topic === 'org1_ANM' ? throwError(() => new Error('x')) : of({})))
+      pushSvc.sendByTopic.mockImplementation(req => (req.topic === 'org1_anm' ? throwError(() => new Error('x')) : of({})))
       const results = send('course', ['ANM', 'GNM'])
 
       expect(results).toEqual(expect.arrayContaining([
-        { topic: 'org1_ANM', position: 'ANM', success: false },
-        { topic: 'org1_GNM', position: 'GNM', success: true },
+        { topic: 'org1_anm', position: 'ANM', success: false },
+        { topic: 'org1_gnm', position: 'GNM', success: true },
       ]))
     })
 
