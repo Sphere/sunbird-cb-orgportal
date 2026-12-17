@@ -1,0 +1,273 @@
+<div class="reports">
+  <form class="filters" (submit)="$event.preventDefault()" aria-label="Report filters">
+    <div class="field">
+      <span class="select-label" id="rep-period">Period</span>
+      <select name="period" aria-labelledby="rep-period" [(ngModel)]="period" (ngModelChange)="onPeriodChange()">
+        <option *ngFor="let p of periods" [value]="p.value">{{ p.label }}</option>
+      </select>
+      <span class="select-arrow" aria-hidden="true">&#9662;</span>
+    </div>
+    <ng-container *ngIf="period === 'custom'">
+      <div class="field">
+        <label class="select-label" for="rep-from">From</label>
+        <input id="rep-from" name="from" type="date" [max]="query.to" [(ngModel)]="query.from" (change)="load()">
+      </div>
+      <div class="field">
+        <label class="select-label" for="rep-to">To</label>
+        <input id="rep-to" name="to" type="date" [min]="query.from" [(ngModel)]="query.to" (change)="load()">
+      </div>
+    </ng-container>
+    <div class="field">
+      <span class="select-label" id="rep-user">User</span>
+      <select name="user" aria-labelledby="rep-user" [(ngModel)]="query.user" (ngModelChange)="load()">
+        <option value="">All users</option>
+        <option *ngFor="let u of report?.options?.users" [value]="u.id">{{ userLabel(u) }}</option>
+      </select>
+      <span class="select-arrow" aria-hidden="true">&#9662;</span>
+    </div>
+    <div class="field">
+      <span class="select-label" id="rep-state">State</span>
+      <select name="state" aria-labelledby="rep-state" [(ngModel)]="query.state" (ngModelChange)="load()">
+        <option value="">All states</option>
+        <option *ngFor="let s of report?.options?.states" [value]="s">{{ s }}</option>
+      </select>
+      <span class="select-arrow" aria-hidden="true">&#9662;</span>
+    </div>
+    <div class="field">
+      <span class="select-label" id="rep-cadre">Position</span>
+      <select name="cadre" aria-labelledby="rep-cadre" [(ngModel)]="query.cadre" (ngModelChange)="load()">
+        <option value="">All positions</option>
+        <option *ngFor="let c of report?.options?.cadres" [value]="c">{{ c }}</option>
+      </select>
+      <span class="select-arrow" aria-hidden="true">&#9662;</span>
+    </div>
+    <button type="button" class="btn-secondary" (click)="exportExcel()" [disabled]="exporting || !report">
+      {{ exporting ? 'Preparing…' : 'Download Excel' }}
+    </button>
+  </form>
+  <label class="check">
+    <input type="checkbox" name="estimates" [(ngModel)]="query.estimates" (ngModelChange)="load()">
+    Include sample (mock) runs. They cost nothing; their figures are estimates.
+  </label>
+
+  <div class="error" *ngIf="error" role="alert">{{ error }} <button type="button" class="link" (click)="load()">Try again</button></div>
+  <div class="error" *ngIf="exportError" role="alert">{{ exportError }}</div>
+  <div class="loading" *ngIf="loading && !report"><div class="shimmer"></div><div class="shimmer"></div></div>
+
+  <div class="content" *ngIf="report as r" [class.stale]="loading" [attr.aria-busy]="loading">
+    <div class="banner" *ngIf="r.limits.month.state !== 'ok'" [ngClass]="r.limits.month.state" role="status">
+      <ng-container *ngIf="r.limits.month.state === 'blocked'">
+        <b>Monthly AI limit reached.</b> New AI steps are refused for everyone until {{ r.limits.month.resetsAt | date: 'd MMMM' }}.
+      </ng-container>
+      <ng-container *ngIf="r.limits.month.state === 'warning'">
+        <b>Close to the monthly AI limit.</b> New AI steps stop for everyone at {{ usd(r.limits.month.limitUsd) }}.
+      </ng-container>
+    </div>
+
+    <section class="tiles" aria-label="Summary">
+      <div class="tile">
+        <span class="tile-label">Total AI cost</span>
+        <span class="tile-value">{{ usd(r.totals.costUsd) }}</span>
+        <span class="tile-note">{{ r.includesEstimates ? 'Includes estimates' : r.totals.runs + ' AI runs' }}</span>
+      </div>
+      <div class="tile">
+        <span class="tile-label">Average cost per FRAC</span>
+        <span class="tile-value">{{ usd(r.totals.avgCostPerFracUsd) }}</span>
+        <span class="tile-note">FRACs that used AI, finished or not</span>
+      </div>
+      <div class="tile">
+        <span class="tile-label">FRACs</span>
+        <span class="tile-value">{{ r.totals.fracs - deletedCount }}</span>
+        <span class="tile-note">{{ r.totals.fracsCreated }} created<ng-container *ngIf="deletedCount"> · {{ deletedCount }} more deleted</ng-container></span>
+      </div>
+      <div class="tile">
+        <span class="tile-label">AI calls</span>
+        <span class="tile-value">{{ r.totals.calls | number }}</span>
+        <span class="tile-note">{{ r.totals.failed }} failed · {{ r.totals.webSearches }} web searches</span>
+      </div>
+      <div class="tile">
+        <span class="tile-label">Tokens in</span>
+        <span class="tile-value">{{ tokens(r.totals.inputTokens) }}</span>
+        <span class="tile-note">{{ tokens(r.totals.cacheReadTokens) }} read from cache</span>
+      </div>
+      <div class="tile">
+        <span class="tile-label">Tokens out</span>
+        <span class="tile-value">{{ tokens(r.totals.outputTokens) }}</span>
+        <span class="tile-note">Includes thinking</span>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2 class="block-title">Limits now</h2>
+      <p class="block-note">All users, whatever the filters. One step stops at {{ usd(r.limits.perStepUsd) }}; a user can run {{ r.limits.perUserActiveSteps }} steps at once.</p>
+      <div class="limits">
+        <div class="limit">
+          <div class="limit-head"><span>This month, everyone</span>
+            <span><b>{{ usd(r.limits.month.usedUsd) }}</b>{{ r.limits.month.limitUsd ? ' of ' + usd(r.limits.month.limitUsd) : ' · no limit' }}</span></div>
+          <div class="meter" *ngIf="r.limits.month.limitUsd"><i [ngClass]="r.limits.month.state" [style.width.%]="percent(r.limits.month.usedUsd, r.limits.month.limitUsd)"></i></div>
+          <span class="tile-note">Warns at {{ r.limits.month.warnPercent }}%, then new steps stop at the limit. Resets {{ r.limits.month.resetsAt | date: 'd MMMM' }}.</span>
+        </div>
+        <div class="limit" *ngIf="r.limits.today.warnUsd">
+          <div class="limit-head"><span>Today, everyone</span><span><b>{{ usd(r.limits.today.usedUsd) }}</b> of {{ usd(r.limits.today.warnUsd) }}</span></div>
+          <div class="meter"><i [class.warning]="r.limits.today.usedUsd >= r.limits.today.warnUsd" [style.width.%]="percent(r.limits.today.usedUsd, r.limits.today.warnUsd)"></i></div>
+          <span class="tile-note">A guide only; nothing stops.</span>
+        </div>
+        <div class="limit" *ngFor="let u of r.limits.users">
+          <div class="limit-head"><span [title]="u.id">{{ u.name || u.id }}, last 24 hours</span>
+            <span><b>{{ usd(u.usedUsd) }}</b>{{ r.limits.perUserDailyUsd ? ' of ' + usd(r.limits.perUserDailyUsd) : '' }}</span></div>
+          <div class="meter" *ngIf="r.limits.perUserDailyUsd"><i [class.blocked]="u.usedUsd >= r.limits.perUserDailyUsd" [style.width.%]="percent(u.usedUsd, r.limits.perUserDailyUsd)"></i></div>
+        </div>
+        <p class="tile-note" *ngIf="!r.limits.users.length">No user has spent anything in the last 24 hours (limit {{ usd(r.limits.perUserDailyUsd) }} each).</p>
+      </div>
+    </section>
+
+    <div class="charts" *ngIf="r.totals.calls">
+      <section class="block card">
+        <h2 class="block-title">Cost over time</h2>
+        <span class="scale">{{ usd(highestCost) }}</span>
+        <div class="columns" role="img" aria-label="Cost over time; the same figures are in the table below the chart">
+          <div class="column" *ngFor="let c of columns">
+            <i [style.height.%]="c.percent"></i>
+            <span class="tip"><b>{{ usd(c.costUsd) }}</b>{{ c.label }} · {{ c.calls }} calls</span>
+          </div>
+        </div>
+        <div class="axis"><span>{{ columns[0]?.label }}</span><span *ngIf="columns.length > 1">{{ columns[columns.length - 1].label }}</span></div>
+        <details>
+          <summary>Show as a table</summary>
+          <div class="table-wrap short">
+            <table>
+              <thead><tr><th>Date</th><th class="num">Calls</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cost</th></tr></thead>
+              <tbody><tr *ngFor="let d of r.byDay"><td>{{ d.day | date: 'd MMM y' }}</td><td class="num">{{ d.calls }}</td><td class="num">{{ d.inputTokens | number }}</td><td class="num">{{ d.outputTokens | number }}</td><td class="num">{{ usd(d.costUsd) }}</td></tr></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section class="block card">
+        <h2 class="block-title">Cost by step</h2>
+        <div class="steps">
+          <div class="step" *ngFor="let s of r.byStep">
+            <span class="step-name">{{ s.label }}</span>
+            <span class="step-bar"><i [style.width.%]="percent(s.costUsd, maxStepCost(r))"></i></span>
+            <b>{{ usd(s.costUsd) }}</b>
+            <span class="tile-note">{{ s.runs }} {{ s.runs === 1 ? 'run' : 'runs' }} · {{ usd(s.runs ? s.costUsd / s.runs : 0) }} each</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="block">
+      <h2 class="block-title">FRACs</h2>
+      <p class="block-note">Open a FRAC to see its runs, updates, feedback and uploads.</p>
+      <div class="empty" *ngIf="!r.fracs.length"><p>No FRACs match these filters.</p></div>
+      <div class="table-wrap" *ngIf="r.fracs.length">
+        <table>
+          <thead>
+            <tr>
+              <th wsFracSort="title" [sortWith]="fracSort">FRAC</th>
+              <th wsFracSort="user" [sortWith]="fracSort">Created by</th>
+              <th wsFracSort="createdAt" [sortWith]="fracSort">Created</th>
+              <th wsFracSort="updatedAt" [sortWith]="fracSort">Updated</th>
+              <th wsFracSort="step" [sortWith]="fracSort">Step</th>
+              <th wsFracSort="activities" [sortWith]="fracSort" title="Roles / activities / competencies. Sorts by activities">R / A / C</th>
+              <th wsFracSort="worst" [sortWith]="fracSort">Worst finding</th>
+              <th class="num" wsFracSort="runs" [sortWith]="fracSort">AI runs</th>
+              <th class="num" wsFracSort="tokens" [sortWith]="fracSort">Tokens in / out</th>
+              <th class="num" wsFracSort="cost" [sortWith]="fracSort">Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <ng-container *ngFor="let row of visibleFracs(r.fracs); trackBy: trackByRowId">
+              <tr *ngIf="row.item as f">
+                <td><button type="button" class="link frac-title" (click)="toggleFrac(f.id)" [attr.aria-expanded]="openFracId === f.id" title="Show or hide details"><span
+                  class="caret" aria-hidden="true">{{ openFracId === f.id ? '▾' : '▸' }}</span>{{ f.title }}</button><span class="tag" *ngIf="f.deleted && f.cadre">Deleted</span></td>
+                <td><span class="user">{{ f.createdBy.name || 'Name not known yet' }}</span><span class="user-id">{{ f.createdBy.id }}</span></td>
+                <td class="nowrap">{{ f.createdAt ? (f.createdAt | date: 'd MMM yy') : '—' }}</td>
+                <td class="nowrap">{{ f.updatedAt ? (f.updatedAt | date: 'd MMM yy') : '—' }}</td>
+                <td>{{ f.step ? f.step + '/6' : '—' }}</td>
+                <td class="nowrap"><ng-container *ngIf="f.counts as c; else none">{{ c.roles }} / {{ c.activities }} / {{ c.competencies }}</ng-container></td>
+                <td><span class="sev" *ngIf="!f.deleted; else none" [ngClass]="'sev-' + f.worst">{{ severityLabel(f.worst) }}</span></td>
+                <td class="num">{{ f.usage.runs }}</td>
+                <td class="num">{{ tokens(f.usage.inputTokens) }} / {{ tokens(f.usage.outputTokens) }}</td>
+                <td class="num">{{ usd(f.usage.costUsd) }}</td>
+              </tr>
+              <tr class="detail-row" *ngIf="openFracId === row.item.id">
+                <td colspan="10"><ws-app-frac-studio-report-frac-detail [fracId]="row.item.id"></ws-app-frac-studio-report-frac-detail></td>
+              </tr>
+            </ng-container>
+          </tbody>
+        </table>
+      </div>
+      <button type="button" class="link show-all" *ngIf="!showAll && r.fracs.length > pageRows" (click)="showAll = true">Show all {{ r.fracs.length }}</button>
+    </section>
+
+    <section class="block" *ngIf="r.reviews.length">
+      <h2 class="block-title">Reviews of uploaded workbooks</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th wsFracSort="title" [sortWith]="reviewSort">Workbook</th>
+              <th wsFracSort="cadre" [sortWith]="reviewSort">Position</th>
+              <th wsFracSort="state" [sortWith]="reviewSort">State</th>
+              <th wsFracSort="user" [sortWith]="reviewSort">Reviewed by</th>
+              <th wsFracSort="createdAt" [sortWith]="reviewSort">Reviewed</th>
+              <th wsFracSort="worst" [sortWith]="reviewSort">Worst finding</th>
+              <th class="num" wsFracSort="tokens" [sortWith]="reviewSort">Tokens in / out</th>
+              <th class="num" wsFracSort="cost" [sortWith]="reviewSort">Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <ng-container *ngFor="let row of reviewSort.rows(r.reviews); trackBy: trackByRowId">
+              <tr *ngIf="row.item as v">
+                <td>{{ v.title }}</td>
+                <td>{{ v.cadre || '—' }}</td>
+                <td>{{ v.state || '—' }}</td>
+                <td><span class="user">{{ v.reviewedBy.name || 'Name not known yet' }}</span><span class="user-id">{{ v.reviewedBy.id }}</span></td>
+                <td>{{ v.createdAt | date: 'd MMM y' }}</td>
+                <td><span class="sev" [ngClass]="'sev-' + v.worst">{{ severityLabel(v.worst) }}</span></td>
+                <td class="num">{{ tokens(v.usage.inputTokens) }} / {{ tokens(v.usage.outputTokens) }}</td>
+                <td class="num">{{ usd(v.usage.costUsd) }}</td>
+              </tr>
+            </ng-container>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="block" *ngIf="r.byUser.length">
+      <h2 class="block-title">By user</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>User</th><th class="num">FRACs created</th><th class="num">Reviews</th><th class="num">AI runs</th><th class="num">Calls</th><th class="num">Failed</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cost</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let u of r.byUser">
+              <td><span class="user">{{ u.name || 'Name not known yet' }}</span><span class="user-id">{{ u.id }}</span></td>
+              <td class="num">{{ u.fracsCreated }}</td><td class="num">{{ u.reviews }}</td><td class="num">{{ u.runs }}</td><td class="num">{{ u.calls }}</td><td class="num">{{ u.failed }}</td>
+              <td class="num">{{ u.inputTokens | number }}</td><td class="num">{{ u.outputTokens | number }}</td><td class="num">{{ usd(u.costUsd) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="block" *ngIf="r.byModel.length">
+      <h2 class="block-title">By model</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Model</th><th>Profile</th><th class="num">Calls</th><th class="num">Failed</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cost</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let m of r.byModel">
+              <td>{{ m.model || 'No answer (call failed)' }}</td><td>{{ m.provider }}</td><td class="num">{{ m.calls }}</td><td class="num">{{ m.failed }}</td>
+              <td class="num">{{ m.inputTokens | number }}</td><td class="num">{{ m.outputTokens | number }}</td><td class="num">{{ usd(m.costUsd) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <p class="block-note">Costs are calculated from the tokens of each call at Claude list prices. The bill itself is in the Claude Console; compare the two each month.</p>
+  </div>
+</div>
+
+<ng-template #none>—</ng-template>

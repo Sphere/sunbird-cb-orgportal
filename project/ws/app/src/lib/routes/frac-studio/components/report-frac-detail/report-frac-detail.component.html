@@ -1,0 +1,65 @@
+<div class="error" *ngIf="error" role="alert">{{ error }}</div>
+<div class="shimmer" *ngIf="!detail && !error"></div>
+
+<div class="detail" *ngIf="detail as d">
+  <p class="note">
+    Whole life of this FRAC, whatever the filters above: {{ usd(d.frac.usage.costUsd) }} over {{ d.frac.usage.runs }} AI runs.
+    <ng-container *ngIf="hasSamples(d)">Runs marked Sample are mock estimates and are not counted.</ng-container>
+    <ng-container *ngIf="d.frac.deleted">It was deleted, so only its AI runs are kept.</ng-container>
+    <ng-container *ngIf="d.frac.imported">Imported from {{ d.frac.imported }}.</ng-container>
+  </p>
+
+  <section *ngIf="d.runs.length">
+    <h4>AI runs</h4>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>When</th><th>Step</th><th>Result</th><th>By</th><th class="num">Calls</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Searches</th><th class="num">Cost</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let run of d.runs">
+            <td>{{ run.at | date: 'd MMM y, HH:mm' }}</td>
+            <td>{{ run.label }}<span class="muted" *ngIf="run.sample"> · Sample</span></td>
+            <td>{{ run.status === 'error' ? 'Failed' : run.status === 'done' ? 'Done' : 'Running' }}<span class="muted" *ngIf="run.errorCode"> · {{ run.errorCode }}</span></td>
+            <td [title]="run.user.id">{{ run.user.name || run.user.id }}</td>
+            <td class="num">{{ run.usage.calls }}</td>
+            <td class="num">{{ run.usage.inputTokens | number }}</td>
+            <td class="num">{{ run.usage.outputTokens | number }}</td>
+            <td class="num">{{ run.usage.webSearches }}</td>
+            <td class="num">{{ usd(run.usage.costUsd) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="columns">
+    <section>
+      <h4>Cost by step</h4>
+      <p class="muted" *ngIf="!d.byStep.length">No real cost yet.</p>
+      <ul><li *ngFor="let s of d.byStep"><span>{{ s.label }} <span class="muted">× {{ s.runs }}</span></span><b>{{ usd(s.costUsd) }}</b></li></ul>
+    </section>
+    <section *ngIf="!d.frac.deleted">
+      <h4>Updates</h4>
+      <p class="muted" *ngIf="!d.versions.length">No saved versions.</p>
+      <ul class="scroll"><li *ngFor="let v of d.versions"><span>{{ v.reason }}</span><span class="muted">{{ v.at | date: 'd MMM, HH:mm' }}</span></li></ul>
+    </section>
+    <section *ngIf="!d.frac.deleted">
+      <h4>Documents uploaded</h4>
+      <p class="muted" *ngIf="!d.documents.length">None.</p>
+      <ul class="scroll"><li *ngFor="let doc of d.documents"><span>{{ doc.filename }} <span class="muted">{{ documentKind(doc.kind) }}</span></span><span class="muted">{{ doc.at | date: 'd MMM, HH:mm' }}</span></li></ul>
+    </section>
+  </div>
+
+  <section *ngIf="d.feedback.length">
+    <h4>Feedback given to the agent</h4>
+    <ul class="scroll feedback">
+      <li *ngFor="let f of d.feedback">
+        <span class="muted">{{ f.at | date: 'd MMM y, HH:mm' }} · {{ f.label }}</span>
+        <span *ngIf="f.feedback">{{ f.feedback }}</span>
+        <span *ngIf="f.guidance">Instructions: {{ f.guidance }}</span>
+        <span *ngIf="f.applied.length">Changed: {{ f.applied.join('; ') }}</span>
+      </li>
+    </ul>
+  </section>
+</div>

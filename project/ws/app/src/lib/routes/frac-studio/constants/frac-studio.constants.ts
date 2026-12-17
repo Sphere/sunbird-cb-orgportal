@@ -6,7 +6,18 @@ export const FRAC_STUDIO_ROUTES = {
   creator: '/app/home/frac-studio/creator',
   creatorDetail: (id: string) => `/app/home/frac-studio/creator/${id}`,
   myFracs: '/app/home/frac-studio/my-fracs',
+  reports: '/app/home/frac-studio/reports',
 }
+
+/**
+ * Who sees the Reports tab (every user's FRACs and AI cost). Lowercase, as GeneralGuard needs. This hides the tab and
+ * page; the real check is the uiproxy's rule for /protected/v8/fracStudio/reports, so change both together. A role
+ * other than frac_ai_admin must also be added to the frac-studio route in home.rounting.module.ts.
+ */
+export const FRAC_STUDIO_REPORTS_ROLES: string[] = ['frac_ai_admin']
+
+/** FRAC rows the report shows before "Show all". */
+export const FRAC_STUDIO_REPORT_ROWS = 25
 
 /** After activity edits are saved, how long to wait for more edits before mapping the activities automatically. */
 export const FRAC_STUDIO_AUTO_MAP_MS = 4000
