@@ -6,6 +6,7 @@ import {
   API_END_POINTS,
   NOTIFICATION_CONTENT_CATEGORIES,
   NOTIFICATION_DEFAULT_LOGOS,
+  NOTIFICATION_GENERIC_LOGO,
   NOTIFICATION_KIND_CONFIG,
   NOTIFICATION_LIMITS,
   NotificationKind,
@@ -88,24 +89,12 @@ interface ProgramConfigItem {
 }
 
 interface UserSearchItem {
-  id?: string
-  userId?: string
-  firstName?: string
-  lastName?: string
-  maskedEmail?: string
-  maskedPhone?: string
   profileDetails?: { profileReq?: { professionalDetails?: { designation?: string }[] } } | null
 }
 
-/** A user who can receive a certificate notification. `contact` is the masked email or phone, '' when neither. */
-export interface NotificationUser {
-  id: string
-  name: string
-  contact: string
-}
-
-export interface SendCertificateNotificationRequest {
-  item: NotificationItem
+export interface SendTokenNotificationRequest {
+  /** The course / competency / program / certificate competency. Optional only for competency and program. */
+  item?: NotificationItem
   userIds: string[]
   title: string
   body: string
@@ -119,7 +108,8 @@ interface UserSearchResponse {
 
 export interface SendNotificationRequest {
   orgId: string
-  item: NotificationItem
+  /** Optional only for competency and program — without one, the notification is about all of them. */
+  item?: NotificationItem
   /** Empty: one call to the whole organisation (`<orgId>`). Otherwise one call per position (`<orgId>_<position>`). */
   positions: string[]
   /** Push title and body as edited by the admin. The body is also sent as `data.header`. */
@@ -247,7 +237,7 @@ export class NotificationApiService {
     )
   }
 
-  /** All competencies from the entity API (Certificate page) — same source as the Playlist competency picker, sorted by name. */
+  /** All competencies from the entity API (certificates on the Token page) — same source as the Playlist competency picker, sorted by name. */
   getCompetencies(language = 'en'): Observable<NotificationItem[]> {
     return this.searchEntities('Competency', language).pipe(
       map(entities => entities
@@ -304,27 +294,6 @@ export class NotificationApiService {
   }
 
   /**
-   * Users of an organisation for the Certificate "Users" picker, sorted by name.
-   * User search has no partial-name search, so the list is loaded (up to POSITION_SCAN_MAX_USERS) and filtered in the browser.
-   */
-  getOrgUsers(orgId: string): Observable<PartialList<NotificationUser>> {
-    return this.scanOrgUsers(orgId, ['id', 'userId', 'firstName', 'lastName', 'maskedEmail', 'maskedPhone']).pipe(
-      map(scan => ({
-        ...scan,
-        items: scan.items
-          .map(user => ({
-            id: String(user.id || user.userId || '').trim(),
-            name: [user.firstName, user.lastName].map(part => (part || '').trim()).filter(part => !!part).join(' '),
-            contact: user.maskedEmail || user.maskedPhone || '',
-          }))
-          .filter(user => !!user.id)
-          .map(user => ({ ...user, name: user.name || 'Unnamed user' }))
-          .sort((a, b) => a.name.localeCompare(b.name)),
-      })),
-    )
-  }
-
-  /**
    * Pages through an organisation's users, USER_PAGE_SIZE per call, stopping after POSITION_SCAN_MAX_USERS.
    * If any page fails the whole scan fails, so the caller shows an error instead of a silently incomplete list.
    */
@@ -367,12 +336,15 @@ export class NotificationApiService {
   }
 
   /**
-   * Certificate notification: one send-by-token call to the chosen users' registered devices.
-   * `actionData` is `{ id, logo, title }` — the mobile app opens the certificate list and highlights competency `id`.
+   * Token notification: one send-by-token call to the given users' registered devices.
+   * `actionData` per kind:
+   * - certificate: `{ id, logo, title }` — the mobile app opens the certificate list and highlights competency `id`;
+   * - course / competency / program with an item: the same payload as a topic notification (buildActionData);
+   * - competency / program with no item: `{ id: 0, name: 'competency' | 'program', logo }` — the app opens the whole list.
    */
-  sendCertificateNotification(req: SendCertificateNotificationRequest): Observable<unknown> {
-    const config = NOTIFICATION_KIND_CONFIG.certificate
-    const actionData = { id: req.item.identifier, logo: req.item.image, title: req.item.name }
+  sendTokenNotification(kind: NotificationKind, req: SendTokenNotificationRequest): Observable<unknown> {
+    const config = NOTIFICATION_KIND_CONFIG[kind]
+    const actionData = this.buildPayloadActionData(kind, req.item)
     const request: IPushNotificationRequest = {
       title: req.title,
       body: req.body,
@@ -401,7 +373,7 @@ export class NotificationApiService {
     // actionData is a JSON string — FCM data payload values must be strings.
     const data: { [key: string]: string } = {
       actionType: config.actionType,
-      actionData: JSON.stringify(this.buildActionData(kind, req.item)),
+      actionData: JSON.stringify(this.buildPayloadActionData(kind, req.item)),
       status: '1',
       createdOn: new Date().toISOString(),
       // The mobile app reads `data.header`; it carries the same text as the body.
@@ -428,6 +400,22 @@ export class NotificationApiService {
       }, NOTIFICATION_LIMITS.SEND_CONCURRENCY),
       toArray(),
     )
+  }
+
+  /**
+   * `actionData` for a topic or token notification:
+   * - no item (competency / program only): `{ id: 0, name: 'competency' | 'program', logo }` — the app opens the whole list;
+   * - certificate: `{ id, logo, title }` — the app opens the certificate list and highlights competency `id`;
+   * - otherwise the item's own payload (buildActionData).
+   */
+  private buildPayloadActionData(kind: NotificationKind, item?: NotificationItem): Record<string, string | number> {
+    if (!item) {
+      return { id: 0, name: kind, logo: NOTIFICATION_GENERIC_LOGO }
+    }
+    if (kind === 'certificate') {
+      return { id: item.identifier, logo: item.image, title: item.name }
+    }
+    return this.buildActionData(kind, item)
   }
 
   /**
