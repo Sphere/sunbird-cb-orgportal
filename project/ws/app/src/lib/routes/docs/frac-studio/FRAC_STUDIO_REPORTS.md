@@ -6,7 +6,7 @@ FRAC Studio has a **Reports** tab showing who created each FRAC, what was update
 
 The work is finished on development branches and tested locally. It is committed on those branches and not released yet.
 
-**Still to decide:** which role may open Reports. For now it is `FRAC_AI_ADMIN`; `MDO_ADMIN` or a new role are the alternatives.
+**Who sees it:** users with both `FRAC_AI_ADMIN` (to open FRAC Studio) and `FRAC_AI_REPORTS` (for Reports). Everyone else sees only Create FRAC, Review FRAC and My FRACs. DevOps creates `FRAC_AI_REPORTS` and gives it only to the people who should see costs.
 
 ## What the report shows
 
@@ -57,7 +57,7 @@ The report reads records the service already keeps for every AI call, so opening
 ```mermaid
 flowchart TD
   portal["Portal: Reports tab<br/>filters, charts, FRAC list, Excel download"]
-  proxy["sunbird-cb-uiproxy: the access check<br/>refuses anyone without FRAC_AI_ADMIN"]
+  proxy["sunbird-cb-uiproxy: the access check<br/>refuses report requests without FRAC_AI_REPORTS"]
   service["frac-studio-service<br/>builds the report, enforces the limits"]
   db[("PostgreSQL<br/>FRACs, versions, reviews, AI calls, user names")]
   portal -->|signed-in request| proxy
@@ -65,7 +65,7 @@ flowchart TD
   service <-->|reads and saves| db
 ```
 
-Hiding the tab is only a convenience; the proxy is what keeps other users out. The service adds three read-only addresses:
+Hiding the tab is only a convenience; the proxy is what keeps other users out. It checks for `FRAC_AI_REPORTS` alone, because its rules accept any one of their roles; the page also needs `FRAC_AI_ADMIN`. The service adds three read-only addresses:
 
 | Address, under `/apis/protected/v8/fracStudio` | Returns |
 | --- | --- |
@@ -107,7 +107,7 @@ The page was checked in the running portal against a copy of the local database,
 Steps left:
 
 - [ ] Try the Reports tab locally and confirm it
-- [ ] Decide the role and change it as described under "How it works"
+- [ ] DevOps: create the `FRAC_AI_REPORTS` role and assign it
 - [ ] Open and merge a pull request in each of the three repos
 - [ ] Apply database migration `012_report_names.sql` when the service is deployed
 - [ ] Deploy the service and proxy before the portal, so the tab has data to load
