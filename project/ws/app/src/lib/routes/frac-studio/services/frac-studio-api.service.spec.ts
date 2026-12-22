@@ -31,6 +31,11 @@ describe('FracStudioApiService', () => {
     req.flush({ jobId: 'job-2' })
   })
 
+  it('asks for the report with only the filters that are set', () => {
+    service.usageReport({ from: '2026-12-01', to: '', user: 'u 1', state: '', cadre: '', estimates: false }).subscribe()
+    httpMock.expectOne('/apis/protected/v8/fracStudio/reports/usage?from=2026-12-01&user=u%201').flush({})
+  })
+
   it('deletes a FRAC', () => {
     let done = false
     service.deleteFrac('f 1').subscribe(() => done = true)

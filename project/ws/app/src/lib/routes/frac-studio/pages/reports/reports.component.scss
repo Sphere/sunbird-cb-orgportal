@@ -1,0 +1,304 @@
+@import '../../frac-studio-common';
+
+.reports,
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: $v2-space-3;
+}
+
+.content { transition: opacity 0.2s ease; }
+.content.stale { opacity: 0.55; }
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.field {
+  @include fs-select;
+  flex: 1 1 170px;
+  width: auto;
+  max-width: 260px;
+
+  select { text-overflow: ellipsis; }
+
+  input[type='date'] {
+    @include v2-custom-select-input;
+    padding-right: 12px;
+  }
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: $v2-font-label;
+  color: $v2-color-text-secondary;
+}
+
+.banner {
+  padding: 12px $v2-space-2;
+  border-radius: $v2-radius-input;
+  font-size: $v2-font-caption;
+
+  &.warning { background: $v2-status-warning-bg; color: $v2-status-warning-text; }
+  &.blocked { background: $v2-status-danger-bg; color: $v2-status-danger-text; }
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: $v2-space-2;
+
+  @media (max-width: 1200px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (max-width: 600px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: $v2-space-2;
+  border: 1px solid $v2-color-border;
+  border-radius: $v2-radius-card;
+  background: $v2-color-card;
+}
+
+.tile-label { font-size: $v2-font-label; color: $v2-color-text-secondary; }
+.tile-value { font-size: $v2-font-modal-title; font-weight: 600; line-height: 1.2; color: $v2-color-text; }
+.tile-note { margin: 0; font-size: $v2-font-micro; color: $v2-color-text-secondary; }
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.card {
+  padding: $v2-space-2;
+  border: 1px solid $v2-color-border;
+  border-radius: $v2-radius-card;
+}
+
+.block-title {
+  @include v2-section-title;
+  margin: 0;
+}
+
+.block-note { margin: 0; font-size: $v2-font-label; color: $v2-color-text-secondary; }
+
+.limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: $v2-space-2 $v2-space-3;
+}
+
+.limit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: $v2-font-caption;
+}
+
+.limit-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.meter {
+  height: 8px;
+  border-radius: 4px;
+  background: $v2-color-primary-tint;
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: $v2-color-primary;
+
+    &.warning { background: $v2-color-warning; }
+    &.blocked { background: $v2-color-danger; }
+  }
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $v2-space-2;
+
+  @media (max-width: 1024px) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.columns {
+  display: flex;
+  align-items: stretch;
+  height: 180px;
+  border-top: 1px dashed $v2-color-border;
+  border-bottom: 1px solid $v2-color-border-table;
+}
+
+// The whole column is the hover target, not only the bar
+.column {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 1px;
+
+  i {
+    width: 100%;
+    max-width: 24px;
+    border-radius: 4px 4px 0 0;
+    background: $v2-color-primary;
+  }
+
+  .tip { display: none; }
+
+  &:hover {
+    background: $v2-color-primary-tint-strong;
+
+    .tip {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(-50%);
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: $v2-color-text;
+      color: #ffffff;
+      font-size: $v2-font-micro;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+  }
+
+  // Keeps the tooltip inside the card at both ends
+  &:first-child:hover .tip { left: 0; transform: none; }
+  &:last-child:not(:first-child):hover .tip { left: auto; right: 0; transform: none; }
+}
+
+.scale { margin-bottom: -8px; font-size: $v2-font-micro; color: $v2-color-text-secondary; }
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: $v2-font-micro;
+  color: $v2-color-text-secondary;
+}
+
+summary { font-size: $v2-font-label; color: $v2-color-primary; cursor: pointer; }
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 136px minmax(40px, 1fr) 64px 132px;
+  align-items: center;
+  gap: 10px;
+  font-size: $v2-font-label;
+
+  b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr auto;
+
+    .step-bar { grid-column: 1 / -1; grid-row: 2; }
+    .tile-note { grid-column: 1 / -1; }
+  }
+}
+
+.step-bar i {
+  display: block;
+  height: 14px;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: $v2-color-primary;
+}
+
+.table-wrap {
+  @include v2-table-container;
+
+  table { @include v2-table-inner; }
+
+  th, td { padding-left: 10px; padding-right: 10px; }
+  tbody tr { cursor: default; }
+  .nowrap { white-space: nowrap; }
+  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .detail-row > td { padding: $v2-space-2; background: $v2-color-bg; }
+
+  @include fs-sortable-headers;
+}
+
+.table-wrap.short {
+  max-height: 260px;
+  margin-top: $v2-space-1;
+  overflow: auto;
+}
+
+.user { display: block; }
+.user-id { display: block; max-width: 200px; font-size: $v2-font-micro; color: $v2-color-text-secondary; overflow-wrap: anywhere; }
+
+.tag {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: $v2-status-neutral-bg;
+  color: $v2-status-neutral-text;
+  font-size: $v2-font-micro;
+}
+
+.sev { @include fs-severity-chip; white-space: nowrap; }
+
+.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: $v2-color-primary;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover { text-decoration: underline; }
+}
+
+.frac-title { text-align: left; }
+.caret { display: inline-block; width: 16px; }
+
+.show-all { align-self: flex-start; font-size: $v2-font-caption; }
+
+.empty {
+  @include v2-empty-state-card;
+
+  p { margin: 0; color: $v2-color-text-secondary; }
+}
+
+.btn-secondary { @include v2-btn-secondary; }
+.error { @include fs-error; }
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shimmer {
+  @include v2-shimmer;
+  height: 120px;
+}

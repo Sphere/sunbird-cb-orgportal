@@ -23,6 +23,8 @@ import { FracStudioRoutingModule } from './frac-studio-routing.module'
 import { CreatorBriefComponent } from './pages/creator-brief/creator-brief.component'
 import { CreatorDetailComponent } from './pages/creator-detail/creator-detail.component'
 import { MyFracsComponent } from './pages/my-fracs/my-fracs.component'
+import { ReportFracDetailComponent } from './components/report-frac-detail/report-frac-detail.component'
+import { ReportsComponent } from './pages/reports/reports.component'
 import { ReviewerComponent } from './pages/reviewer/reviewer.component'
 
 /**
@@ -49,6 +51,8 @@ import { ReviewerComponent } from './pages/reviewer/reviewer.component'
     CreatorBriefComponent,
     CreatorDetailComponent,
     MyFracsComponent,
+    ReportsComponent,
+    ReportFracDetailComponent,
     FracSortHeaderDirective,
   ],
   imports: [

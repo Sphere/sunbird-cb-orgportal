@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core'
-import { HttpClient, HttpResponse } from '@angular/common/http'
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http'
 import { Observable, timer } from 'rxjs'
 import { map, switchMap, takeWhile } from 'rxjs/operators'
 import { FRAC_STUDIO_POLL_MS } from '../constants/frac-studio.constants'
@@ -22,6 +22,7 @@ import {
   FracSummary,
   FracVersion,
 } from '../models/frac-studio.models'
+import { FracReportDetail, FracReportQuery, FracUsageReport } from '../models/frac-studio-reports.models'
 import { filenameFromDisposition } from '../utils/frac-studio-download.util'
 
 const FRAC_STUDIO_BASE = '/apis/protected/v8/fracStudio'
@@ -53,8 +54,15 @@ const API_END_POINTS = {
   REVIEW_EXPORT: (id: string) => `${FRAC_STUDIO_BASE}/frac-reviews/${encodeURIComponent(id)}/export.xlsx`,
   REVIEW_OPEN: (id: string) => `${FRAC_STUDIO_BASE}/frac-reviews/${encodeURIComponent(id)}/open-in-creator`,
   REVIEW_RERUN: (id: string) => `${FRAC_STUDIO_BASE}/frac-reviews/${encodeURIComponent(id)}/rerun`,
+  REPORT_USAGE: `${FRAC_STUDIO_BASE}/reports/usage`,
+  REPORT_EXPORT: `${FRAC_STUDIO_BASE}/reports/usage/export.xlsx`,
+  REPORT_FRAC: (id: string) => `${FRAC_STUDIO_BASE}/reports/fracs/${encodeURIComponent(id)}`,
   JOB: (id: string) => `${FRAC_STUDIO_BASE}/jobs/${encodeURIComponent(id)}`,
 }
+
+/** Only the filters that are set. */
+const reportParams = (query: FracReportQuery) =>
+  new HttpParams({ fromObject: Object.fromEntries(Object.entries(query).filter(([, value]) => value)) })
 
 const isRunning = (job: FracJob) => job.status === 'queued' || job.status === 'running'
 
@@ -209,6 +217,20 @@ export class FracStudioApiService {
     return this.http.post<{ fracId: string }>(API_END_POINTS.REVIEW_OPEN(reviewId), {}).pipe(map(res => res.fracId))
   }
 
+  /** The cost report: every user's FRACs, AI use and limits. */
+  usageReport(query: FracReportQuery): Observable<FracUsageReport> {
+    return this.http.get<FracUsageReport>(API_END_POINTS.REPORT_USAGE, { params: reportParams(query) })
+  }
+
+  exportUsageReport(query: FracReportQuery): Observable<FracDownload> {
+    return this.download(API_END_POINTS.REPORT_EXPORT, 'FRAC Studio report.xlsx', reportParams(query))
+  }
+
+  /** One FRAC's history and cost; works for any user's FRAC and for deleted ones. */
+  fracReport(id: string): Observable<FracReportDetail> {
+    return this.http.get<FracReportDetail>(API_END_POINTS.REPORT_FRAC(id))
+  }
+
   getJob(id: string): Observable<FracJob> {
     return this.http.get<FracJob>(API_END_POINTS.JOB(id))
   }
@@ -221,8 +243,8 @@ export class FracStudioApiService {
     )
   }
 
-  private download(url: string, fallbackName: string): Observable<FracDownload> {
-    return this.http.get(url, { observe: 'response', responseType: 'blob' }).pipe(
+  private download(url: string, fallbackName: string, params?: HttpParams): Observable<FracDownload> {
+    return this.http.get(url, { params, observe: 'response', responseType: 'blob' }).pipe(
       map((res: HttpResponse<Blob>) => ({
         blob: res.body ?? new Blob(),
         filename: filenameFromDisposition(res.headers.get('content-disposition'), fallbackName),
