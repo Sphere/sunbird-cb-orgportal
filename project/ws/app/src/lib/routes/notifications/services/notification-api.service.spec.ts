@@ -6,6 +6,7 @@ import { PushNotificationService } from '../../../../../../../../src/app/service
 import {
   API_END_POINTS,
   NOTIFICATION_DEFAULT_LOGOS,
+  NOTIFICATION_GENERIC_LOGO,
   NOTIFICATION_LIMITS,
   NotificationKind,
 } from '../constants/notifications.constants'
@@ -293,53 +294,45 @@ describe('NotificationApiService', () => {
     })
   })
 
-  describe('getOrgUsers', () => {
-    it('should map users, fall back on userId/phone/"Unnamed user" and sort by name', () => {
-      let result: unknown
-      service.getOrgUsers('org1').subscribe(res => (result = res))
-
-      httpMock.expectOne(API_END_POINTS.USER_SEARCH).flush({
-        result: {
-          response: {
-            count: 4,
-            content: [
-              { id: 'u1', firstName: 'Zara', lastName: ' K ', maskedEmail: 'z***@x.com' },
-              { userId: 'u2', firstName: 'Amit', maskedPhone: '******1234' },
-              { id: 'u3' },
-              { firstName: 'No id' },
-            ],
-          },
-        },
-      })
-
-      expect(result).toEqual({
-        items: [
-          { id: 'u2', name: 'Amit', contact: '******1234' },
-          { id: 'u3', name: 'Unnamed user', contact: '' },
-          { id: 'u1', name: 'Zara K', contact: 'z***@x.com' },
-        ],
-        total: 4,
-        truncated: false,
-      })
-    })
-  })
-
-  describe('sendCertificateNotification', () => {
-    it('should send by token with the certificate action data', () => {
+  describe('sendTokenNotification', () => {
+    const sendFor = (kind: NotificationKind, withItem: boolean, imageUrl?: string) => {
       pushSvc.sendByToken.mockReturnValue(of({}))
-      service.sendCertificateNotification({ item, userIds: ['u1', 'u2'], title: 'T', body: 'B', imageUrl: 'https://img/x.png' })
-        .subscribe()
-
+      service.sendTokenNotification(kind, {
+        ...(withItem ? { item } : {}), userIds: ['u1', 'u2'], title: 'T', body: 'B', ...(imageUrl ? { imageUrl } : {}),
+      }).subscribe()
       const request = pushSvc.sendByToken.mock.calls[0][0]
+      return { request, data: dataOf(request), actionData: JSON.parse(dataOf(request).actionData) }
+    }
+
+    it('should send a certificate by token with the certificate action data', () => {
+      const { request, data, actionData } = sendFor('certificate', true, 'https://img/x.png')
       expect(request).toEqual(expect.objectContaining({ title: 'T', body: 'B', userIds: ['u1', 'u2'], imageUrl: 'https://img/x.png' }))
-      expect(request.data).toEqual(expect.objectContaining({ actionType: 'CERTIFICATE', status: '1', header: 'B' }))
-      expect(JSON.parse(dataOf(request).actionData)).toEqual({ id: 'do_1', logo: 'https://img/1.png', title: 'Course 1' })
+      expect(data).toEqual(expect.objectContaining({ actionType: 'CERTIFICATE', status: '1', header: 'B' }))
+      expect(actionData).toEqual({ id: 'do_1', logo: 'https://img/1.png', title: 'Course 1' })
+    })
+
+    it('should send a course with the same action data as a topic notification', () => {
+      const { data, actionData } = sendFor('course', true)
+      expect(data.actionType).toBe('COURSE')
+      expect(actionData).toEqual({ identifier: 'do_1', id: 'do_1', logo: 'https://img/1.png', title: 'Course 1' })
+    })
+
+    it('should send a picked program or competency with its own action data', () => {
+      expect(sendFor('program', true).actionData).toEqual({ id: 'do_1', name: 'Course 1', title: 'Course 1', logo: 'https://img/1.png' })
+    })
+
+    it.each([
+      { kind: 'competency' as const, actionType: 'COMPETENCY' },
+      { kind: 'program' as const, actionType: 'PROGRAM' },
+    ])('should send the generic $kind payload when nothing is picked', ({ kind, actionType }) => {
+      const { data, actionData } = sendFor(kind, false)
+      expect(data.actionType).toBe(actionType)
+      expect(actionData).toEqual({ id: 0, name: kind, logo: NOTIFICATION_GENERIC_LOGO })
     })
 
     it('should omit imageUrl when it is empty', () => {
-      pushSvc.sendByToken.mockReturnValue(of({}))
-      service.sendCertificateNotification({ item, userIds: ['u1'], title: 'T', body: 'B' }).subscribe()
-      expect('imageUrl' in pushSvc.sendByToken.mock.calls[0][0]).toBe(false)
+      const { request } = sendFor('certificate', true)
+      expect('imageUrl' in request).toBe(false)
     })
   })
 

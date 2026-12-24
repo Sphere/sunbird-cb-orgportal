@@ -3,22 +3,22 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { ReactiveFormsModule } from '@angular/forms'
 import { ActivatedRoute, Router } from '@angular/router'
 import { MatSnackBar } from '@angular/material/snack-bar'
-import { Subject, of, throwError } from 'rxjs'
+import { of, throwError } from 'rxjs'
 import { createSpyObj } from '../../../../../../../../../src/test-utils/create-spy-obj'
 import {
   NOTIFICATION_KIND_CONFIG,
   NOTIFICATION_LIMITS,
   NOTIFICATION_ROUTES,
-  NotificationKind,
+  NotificationPageKind,
+  TOKEN_PAGE_TEXT,
 } from '../../constants/notifications.constants'
 import {
   NotificationApiService,
   NotificationItem,
   NotificationOrg,
-  NotificationUser,
   PartialList,
 } from '../../services/notification-api.service'
-import { SendNotificationComponent } from './send-notification.component'
+import { SendNotificationComponent, parseUserIds } from './send-notification.component'
 
 describe('SendNotificationComponent', () => {
   let component: SendNotificationComponent
@@ -32,18 +32,13 @@ describe('SendNotificationComponent', () => {
     { identifier: 'do_1', name: 'Course One', image: 'https://img/1.png' },
     { identifier: 'do_2', name: 'Course Two', image: '' },
   ]
-  const users: NotificationUser[] = [
-    { id: 'u1', name: 'Amit', contact: 'a***@x.com' },
-    { id: 'u2', name: 'Zara', contact: '' },
-  ]
-
   /** A complete (not truncated) list, as the paged API calls return it. */
   const page = <T>(list: T[]): PartialList<T> => ({ items: list, total: list.length, truncated: false })
 
-  const setup = (kind?: NotificationKind) => {
+  const setup = (kind?: NotificationPageKind) => {
     api = createSpyObj<NotificationApiService>('NotificationApiService', [
-      'getOrganisations', 'getCourses', 'getCompetencies', 'getOrgCompetencies', 'getPrograms', 'getPositions', 'getOrgUsers',
-      'sendNotification', 'sendCertificateNotification',
+      'getOrganisations', 'getCourses', 'getCompetencies', 'getOrgCompetencies', 'getPrograms', 'getPositions',
+      'sendNotification', 'sendTokenNotification',
     ])
     api.getOrganisations.mockReturnValue(of(orgs))
     api.getCourses.mockReturnValue(of(page(items)))
@@ -51,7 +46,6 @@ describe('SendNotificationComponent', () => {
     api.getOrgCompetencies.mockReturnValue(of(items))
     api.getPrograms.mockReturnValue(of(items))
     api.getPositions.mockReturnValue(of(page(['ANM', 'GNM'])))
-    api.getOrgUsers.mockReturnValue(of(page(users)))
     router = createSpyObj<Router>('Router', ['navigateByUrl'])
     snackBar = createSpyObj<MatSnackBar>('MatSnackBar', ['open'])
 
@@ -359,7 +353,8 @@ describe('SendNotificationComponent', () => {
       expect(component.config).toBe(NOTIFICATION_KIND_CONFIG.competency)
       expect(component.itemsNeedOrg).toBe(true)
       expect(api.getOrgCompetencies).not.toHaveBeenCalled()
-      expect(component.itemPlaceholderText).toBe('Select an organisation first')
+      expect(component.itemOptional).toBe(true)
+      expect(component.itemPlaceholderText).toBe('All competencies — select an organisation to pick one')
 
       component.selectOrg('org1')
       expect(api.getOrgCompetencies).toHaveBeenCalledWith('org1')
@@ -389,7 +384,7 @@ describe('SendNotificationComponent', () => {
     it('should wait for an organisation before loading programs', () => {
       expect(api.getPrograms).not.toHaveBeenCalled()
       expect(component.itemsNeedOrg).toBe(true)
-      expect(component.itemPlaceholderText).toBe('Select an organisation first')
+      expect(component.itemPlaceholderText).toBe('All programs — select an organisation to pick one')
       component.toggleDropdown('item')
       expect(component.openDropdown).toBeNull()
     })
@@ -407,7 +402,7 @@ describe('SendNotificationComponent', () => {
       component.selectOrg('org1')
       expect(api.getPrograms).toHaveBeenCalledWith('org1')
       expect(component.items).toEqual(items)
-      expect(component.itemPlaceholderText).toBe('Select Program')
+      expect(component.itemPlaceholderText).toBe('All programs')
 
       component.selectItem('do_1')
       component.selectOrg('org2')
@@ -415,94 +410,142 @@ describe('SendNotificationComponent', () => {
     })
   })
 
-  describe('certificate kind', () => {
-    beforeEach(() => setup('certificate'))
+  describe('parseUserIds', () => {
+    it.each([
+      { text: '["1232432", "432423", "32234"]', expected: ['1232432', '432423', '32234'] },
+      { text: '1232432, 432423\n32234  1232432', expected: ['1232432', '432423', '32234'] },
+      { text: "['a-1','b-2']", expected: ['a-1', 'b-2'] },
+      { text: '  [ ] , ', expected: [] },
+    ])('should parse $text', ({ text, expected }) => {
+      expect(parseUserIds(text)).toEqual(expected)
+    })
+  })
 
-    it('should require users, load competencies and not load positions', () => {
-      expect(component.isCertificate).toBe(true)
-      expect(api.getCompetencies).toHaveBeenCalled()
+  describe('token kind', () => {
+    // Type starts on Course, whose list is searched on the server after the debounce.
+    beforeEach(fakeAsync(() => {
+      setup('token')
+      tick(NOTIFICATION_LIMITS.SEARCH_DEBOUNCE_MS)
+    }))
+
+    const setType = (type: 'course' | 'competency' | 'program' | 'certificate') => {
+      component.form.controls.tokenType.setValue(type)
+    }
+    const enterUsers = (text = '["u1", "u2"]') => component.form.controls.userIdsText.setValue(text)
+
+    it('should open on Course: token heading, no organisation field, no positions', () => {
+      expect(component.isToken).toBe(true)
+      expect(component.itemKind).toBe('course')
+      expect(component.config.pageTitle).toBe(TOKEN_PAGE_TEXT.pageTitle)
+      expect(component.config.itemLabel).toBe('Course')
+      expect(component.showOrgField).toBe(false)
+      expect(api.getCourses).toHaveBeenCalledWith('')
+      expect(component.items).toEqual(items)
       component.selectOrg('org1')
       expect(api.getPositions).not.toHaveBeenCalled()
-      expect(api.getOrgUsers).toHaveBeenCalledWith('org1')
-      expect(component.users).toEqual(users)
+    })
+
+    it('should require a course and at least one user ID, but no organisation', () => {
+      enterUsers()
+      expect(component.canSend).toBe(false)
       component.selectItem('do_1')
-      expect(component.form.valid).toBe(false)
+      expect(component.canSend).toBe(true)
+      enterUsers('  ')
+      expect(component.form.controls.userIdsText.invalid).toBe(true)
+      expect(component.userIdsHint).toBe('Separate IDs with commas, spaces or new lines')
+      enterUsers('a, b, a')
+      expect(component.userIdsHint).toBe('2 user IDs')
     })
 
-    it('should summarise and toggle users', () => {
-      expect(component.userSummary).toBe('Select users')
-      component.loadingUsers = true
-      expect(component.userSummary).toBe('Loading...')
-      component.loadingUsers = false
-
-      component.selectOrg('org1')
-      component.toggleUser('u1')
-      component.form.controls.userIds.setValue([...component.form.controls.userIds.value, 'unknown'])
-      expect(component.userSummary).toBe('Amit, unknown')
-      expect(component.userSelectionText).toBe('2 of 2 selected')
-      expect(component.isUserSelected('u1')).toBe(true)
-      component.toggleUser('u1')
-      expect(component.isUserSelected('u1')).toBe(false)
-      component.clearUsers()
-      expect(component.form.controls.userIds.value).toEqual([])
-    })
-
-    it('should search users by name, contact or id and select all shown', () => {
-      component.selectOrg('org1')
-      component.onSearch('user', 'x.com')
-      expect(component.filteredUsers).toEqual([users[0]])
-      component.toggleUser('u2')
-      component.selectShownUsers()
-      expect(component.form.controls.userIds.value.sort()).toEqual(['u1', 'u2'])
-    })
-
-    const fillCertificate = (userIds: string[]) => {
-      component.selectOrg('org1')
+    it('should send a course to the typed users and keep the type after the form resets', () => {
+      api.sendTokenNotification.mockReturnValue(of({}))
       component.selectItem('do_1')
-      userIds.forEach(id => component.toggleUser(id))
-    }
-
-    it.each([
-      { userIds: ['u1'], message: 'Notification sent to 1 user' },
-      { userIds: ['u1', 'u2'], message: 'Notification sent to 2 users' },
-    ])('should send a certificate notification: $message', ({ userIds, message }) => {
-      api.sendCertificateNotification.mockReturnValue(of({}))
-      fillCertificate(userIds)
+      enterUsers('["u1", "u2", "u1"]')
+      component.form.patchValue({ title: ' T ', body: ' B ' })
 
       component.send()
 
-      expect(api.sendCertificateNotification).toHaveBeenCalledWith(expect.objectContaining({
-        item: items[0], userIds, imageUrl: 'https://img/1.png',
-      }))
+      expect(api.sendTokenNotification).toHaveBeenCalledWith('course', {
+        item: items[0], userIds: ['u1', 'u2'], title: 'T', body: 'B', imageUrl: 'https://img/1.png',
+      })
       expect(api.sendNotification).not.toHaveBeenCalled()
-      expect(snackBar.open).toHaveBeenCalledWith(message, 'Close', expect.any(Object))
-      expect(component.form.controls.userIds.value).toEqual([])
+      expect(snackBar.open).toHaveBeenCalledWith('Notification sent to 2 users', 'Close', expect.any(Object))
+      expect(component.form.controls.userIdsText.value).toBe('')
+      expect(component.form.controls.tokenType.value).toBe('course')
     })
 
-    it('should omit an empty image from a certificate notification', () => {
-      api.sendCertificateNotification.mockReturnValue(of({}))
-      fillCertificate(['u1'])
-      component.form.controls.imageUrl.setValue('')
+    it('should make Competency optional and send the generic payload when nothing is picked', () => {
+      api.sendTokenNotification.mockReturnValue(of({}))
+      setType('competency')
+
+      expect(component.config.itemLabel).toBe('Competency')
+      expect(component.config.defaultBody).toBe(NOTIFICATION_KIND_CONFIG.competency.defaultBody)
+      expect(component.itemOptional).toBe(true)
+      expect(component.showOrgField).toBe(true)
+      expect(component.previewText).toBe('All competencies')
+      expect(api.getOrgCompetencies).not.toHaveBeenCalled()
+
+      enterUsers('u1')
+      expect(component.canSend).toBe(true)
       component.send()
-      expect('imageUrl' in api.sendCertificateNotification.mock.calls[0][0]).toBe(false)
+
+      const [kind, request] = api.sendTokenNotification.mock.calls[0]
+      expect(kind).toBe('competency')
+      expect('item' in request).toBe(false)
+      expect(request.userIds).toEqual(['u1'])
+      expect(snackBar.open).toHaveBeenCalledWith('Notification sent to 1 user', 'Close', expect.any(Object))
     })
 
-    it('should show an error when the certificate send fails', () => {
-      api.sendCertificateNotification.mockReturnValue(throwError(() => new Error('x')))
-      fillCertificate(['u1'])
+    it("should list the picked organisation's competencies, and keep the organisation when switching to Program", () => {
+      setType('competency')
+      component.selectOrg('org1')
+      expect(api.getOrgCompetencies).toHaveBeenCalledWith('org1')
+      component.selectItem('do_2')
+      expect(component.previewText).toBe('Course Two')
+
+      setType('program')
+      expect(component.form.controls.itemId.value).toBe('')
+      expect(component.form.controls.orgId.value).toBe('org1')
+      expect(api.getPrograms).toHaveBeenCalledWith('org1')
+      expect(component.items).toEqual(items)
+      expect(component.previewText).toBe('All programs')
+
+      component.selectItem('do_1')
+      component.selectItem('')
+      expect(component.selectedItem).toBeUndefined()
+    })
+
+    it('should list all competencies for Certificate and require one', () => {
+      api.sendTokenNotification.mockReturnValue(of({}))
+      setType('certificate')
+      expect(api.getCompetencies).toHaveBeenCalled()
+      expect(component.showOrgField).toBe(false)
+      enterUsers()
+      expect(component.canSend).toBe(false)
+
+      component.selectItem('do_1')
+      component.send()
+      expect(api.sendTokenNotification).toHaveBeenCalledWith('certificate', expect.objectContaining({
+        item: items[0], userIds: ['u1', 'u2'],
+      }))
+    })
+
+    it('should stop the old list when the type changes', fakeAsync(() => {
+      setType('certificate')
+      api.getCourses.mockClear()
+      component.onSearch('item', 'x')
+      tick(NOTIFICATION_LIMITS.SEARCH_DEBOUNCE_MS)
+      expect(api.getCourses).not.toHaveBeenCalled()
+    }))
+
+    it('should show an error and keep the form when the send fails', () => {
+      api.sendTokenNotification.mockReturnValue(throwError(() => new Error('x')))
+      component.selectItem('do_1')
+      enterUsers()
       component.send()
       expect(snackBar.open).toHaveBeenCalledWith('Failed to send notification. Please try again.', 'Close', expect.any(Object))
       expect(component.sending).toBe(false)
-    })
-
-    it('should cancel an older users load when the organisation changes', () => {
-      const slow = new Subject<PartialList<NotificationUser>>()
-      api.getOrgUsers.mockReturnValueOnce(slow)
-      component.selectOrg('org1')
-      expect(component.loadingUsers).toBe(true)
-      component.selectOrg('org2')
-      slow.next(page([{ id: 'stale', name: 'Stale', contact: '' }]))
-      expect(component.users).toEqual(users)
+      expect(component.form.controls.userIdsText.value).toBe('["u1", "u2"]')
     })
   })
 })
