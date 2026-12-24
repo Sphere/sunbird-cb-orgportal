@@ -2,13 +2,13 @@
 export const API_END_POINTS = {
   ORG_SEARCH: '/apis/proxies/v8/org/v1/search',
   COURSE_SEARCH: '/apis/proxies/v8/sunbirdigot/search',
-  // Entity search serves the Certificate page's Competency dropdown (all competencies).
+  // Entity search serves the Competency dropdown for certificates (all competencies).
   ENTITY_SEARCH: '/apis/proxies/v8/entity/v1/search',
   // Playlist search serves the Competency page's dropdown — an organisation's competencies are in its competency playlists.
   PLAYLIST_SEARCH: '/apis/protected/v8/playlist/search',
   // Form read serves the Program dropdown — an organisation's programs are in its mobile app layout form.
   FORM_READ: '/apis/v1/form/read',
-  // User search serves the Position dropdown (designations in users' profiles) and the Certificate Users dropdown.
+  // User search serves the Position dropdown (designations in users' profiles).
   USER_SEARCH: '/apis/proxies/v8/user/v1/search',
 }
 
@@ -17,7 +17,7 @@ export const NOTIFICATION_ROUTES = {
   COURSE: '/app/home/notifications/course',
   COMPETENCY: '/app/home/notifications/competency',
   PROGRAM: '/app/home/notifications/program',
-  CERTIFICATE: '/app/home/notifications/certificate',
+  TOKEN: '/app/home/notifications/token',
 }
 
 /** Content-search `primaryCategory` values listed in each content dropdown. */
@@ -55,14 +55,48 @@ export const NOTIFICATION_LIMITS = {
   OPTION_RENDER_LIMIT: 200,
 }
 
+/**
+ * Logo of a competency (which has no image of its own), and in a token notification's actionData when no competency or
+ * program is picked. An image in the mobile app's own assets (the portal has the same file, for its preview).
+ */
+export const NOTIFICATION_GENERIC_LOGO = 'assets/icons/icon-96.webp'
+
 /** Fallback logos for items that have no image of their own. */
 export const NOTIFICATION_DEFAULT_LOGOS = {
-  // Public image, so phones can load it whatever host sent the notification.
-  COMPETENCY: 'https://sunbirdcontent.s3-ap-south-1.amazonaws.com/content/do_1144059728200744961630/artifact/'
-    + 'do_1144059728200744961630_1758541604543_anmtelangana1758541602842.png',
+  COMPETENCY: NOTIFICATION_GENERIC_LOGO,
 }
 
+/** What a notification is about. Picks the item list, labels, default message and push payload. */
 export type NotificationKind = 'course' | 'competency' | 'program' | 'certificate'
+
+/** Send pages: one per topic-based kind, and one token-based page whose Type field picks the kind. */
+export type NotificationPageKind = Exclude<NotificationKind, 'certificate'> | 'token'
+
+/** Types offered on the token-based page, in the order of its Type field. */
+export const TOKEN_NOTIFICATION_TYPES: { value: NotificationKind, label: string }[] = [
+  { value: 'course', label: 'Course' },
+  { value: 'competency', label: 'Competency' },
+  { value: 'program', label: 'Program' },
+  { value: 'certificate', label: 'Certificate' },
+]
+
+/** Token page: where the user IDs come from — typed into the field, or read from an uploaded CSV file. */
+export type UserIdSource = 'manual' | 'file'
+
+/** Options of the token page's "User IDs from" field. */
+export const USER_ID_SOURCES: { value: UserIdSource, label: string }[] = [
+  { value: 'manual', label: 'Enter user IDs' },
+  { value: 'file', label: 'Upload CSV file' },
+]
+
+/** CSV headers accepted as the user ID column (compared lowercase, letters and digits only: UserID, user_id, id). */
+export const USER_ID_CSV_HEADERS = ['userid', 'id']
+
+/** Heading of the token-based page; labels and default message come from the selected type's config. */
+export const TOKEN_PAGE_TEXT = {
+  pageTitle: 'Token Notification',
+  pageSubtitle: 'Choose what the notification is about and enter the user IDs to notify. It goes to their registered devices.',
+}
 
 export type NotificationKindConfig = {
   /** Page heading */
@@ -92,7 +126,7 @@ export const NOTIFICATION_KIND_CONFIG: Record<NotificationKind, NotificationKind
   },
   competency: {
     pageTitle: 'Competency Notification',
-    pageSubtitle: 'Select an organisation and a competency to notify learners about the competency. Optionally narrow it to one position.',
+    pageSubtitle: 'Select an organisation and, optionally, a competency (none: all competencies). Optionally narrow it to positions.',
     itemLabel: 'Competency',
     icon: 'psychology',
     actionType: 'COMPETENCY',
@@ -101,17 +135,17 @@ export const NOTIFICATION_KIND_CONFIG: Record<NotificationKind, NotificationKind
   },
   program: {
     pageTitle: 'Program Notification',
-    pageSubtitle: 'Select an organisation and a program to notify learners about the program. Optionally narrow it to one position.',
+    pageSubtitle: 'Select an organisation and, optionally, a program (none: all programs). Optionally narrow it to positions.',
     itemLabel: 'Program',
     icon: 'school',
     actionType: 'PROGRAM',
     defaultTitle: 'New Update',
     defaultBody: 'New program has been added 👋',
   },
-  // Sent to chosen users' devices (send-by-token), not to a topic. The competency is the one the certificate is for.
+  // Token page only: sent to users' devices (send-by-token). The competency is the one the certificate is for.
   certificate: {
     pageTitle: 'Certificate Notification',
-    pageSubtitle: 'Select an organisation, the competency the certificate is for, and the users to notify.',
+    pageSubtitle: 'Select the competency the certificate is for and enter the users to notify.',
     itemLabel: 'Competency',
     icon: 'workspace_premium',
     actionType: 'CERTIFICATE',
@@ -141,7 +175,7 @@ export const NOTIFICATION_SECTIONS: { delivery: NotificationDelivery, title: str
   {
     delivery: 'token',
     title: 'Token-based',
-    description: 'Sent directly to the devices of the users you select.',
+    description: 'Sent directly to the devices of the users you enter.',
   },
 ]
 
@@ -169,10 +203,10 @@ export const NOTIFICATION_CARDS: NotificationCard[] = [
     redirectLink: NOTIFICATION_ROUTES.PROGRAM,
   },
   {
-    title: 'Certificate',
-    description: 'Notify selected learners of an organisation about a certificate.',
-    icon: 'workspace_premium',
+    title: 'Users',
+    description: 'Notify specific users about a course, competency, program or certificate.',
+    icon: 'send_to_mobile',
     delivery: 'token',
-    redirectLink: NOTIFICATION_ROUTES.CERTIFICATE,
+    redirectLink: NOTIFICATION_ROUTES.TOKEN,
   },
 ]

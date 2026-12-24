@@ -219,6 +219,49 @@
     line-height: 1.4;
   }
 
+  // User file (CSV): same card field, showing the chosen file's name with Choose / Change / Remove links.
+  .file-field {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    cursor: default;
+
+    .file-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+
+      &.placeholder {
+        color: #808080;
+      }
+    }
+  }
+
+  // Ids read from the uploaded CSV: a read-only card box; only the inner list scrolls, so the label stays put.
+  .file-ids-wrapper {
+    margin-top: 12px;
+  }
+
+  .file-ids {
+    height: auto;
+    padding-right: 8px;
+    cursor: default;
+  }
+
+  .file-ids-list {
+    max-height: 200px;
+    overflow-y: auto;
+    padding-right: 8px;
+    line-height: 1.6;
+    outline: none;
+
+    .file-id {
+      overflow-wrap: anywhere;
+    }
+  }
+
   .field-error-text {
     margin-top: 6px;
     color: #d32f2f;
