@@ -16,17 +16,32 @@
         (error)="imageFailed = true" />
       <mat-icon *ngIf="!previewImage || imageFailed">{{ config.icon }}</mat-icon>
     </div>
-    <div class="item-name" [class.placeholder]="!selectedItem">
-      {{ selectedItem?.name || 'No ' + config.itemLabel.toLowerCase() + ' selected' }}
+    <div class="item-name" [class.placeholder]="!selectedItem && !itemOptional">
+      {{ previewText }}
     </div>
   </div>
 
   <form [formGroup]="form" class="notification-form" (ngSubmit)="send()">
     <div class="form-row">
-      <!-- Organisation (searchable) -->
-      <div class="field-shell">
+      <!-- Type (token page only): what the notification is about — native select, as in Playlist filters -->
+      <div class="field-shell" *ngIf="isToken">
+        <div class="select-wrapper">
+          <label class="select-label required" for="notificationType">Type</label>
+          <select class="custom-select" id="notificationType" formControlName="tokenType">
+            <option *ngFor="let type of tokenTypes" [ngValue]="type.value">{{ type.label }}</option>
+          </select>
+          <span class="select-arrow">
+            <svg viewBox="0 0 16 16" fill="none">
+              <polyline points="3,5 8,11 13,5" />
+            </svg>
+          </span>
+        </div>
+      </div>
+
+      <!-- Organisation (searchable). Token page: only for Competency / Program, optional, just fills their list -->
+      <div class="field-shell" *ngIf="showOrgField">
         <div class="select-wrapper" data-dropdown="org">
-          <span class="select-label required">Organisation</span>
+          <span class="select-label" [class.required]="!isToken">Organisation{{ isToken ? ' (optional)' : '' }}</span>
           <button type="button" class="custom-select dropdown-trigger" [class.open]="openDropdown === 'org'"
             (click)="toggleDropdown('org')" [attr.aria-expanded]="openDropdown === 'org'" aria-label="Organisation">
             <span class="dropdown-value" [class.placeholder]="!selectedOrg?.name">
@@ -62,7 +77,9 @@
       <!-- Course / Competency / Program (searchable) -->
       <div class="field-shell">
         <div class="select-wrapper" data-dropdown="item">
-          <span class="select-label required">{{ config.itemLabel }}</span>
+          <span class="select-label" [class.required]="!itemOptional">
+            {{ config.itemLabel }}{{ itemOptional ? ' (optional)' : '' }}
+          </span>
           <button type="button" class="custom-select dropdown-trigger" [class.open]="openDropdown === 'item'"
             [disabled]="itemsNeedOrg && !form.controls.orgId.value" (click)="toggleDropdown('item')"
             [attr.aria-expanded]="openDropdown === 'item'" [attr.aria-label]="config.itemLabel">
@@ -89,6 +106,11 @@
               No {{ config.itemLabel.toLowerCase() }} found
             </div>
             <ng-container *ngIf="!loadingItems">
+              <!-- Optional pick: lets the admin go back to "all" after choosing one -->
+              <button type="button" *ngIf="itemOptional && form.controls.itemId.value" class="dropdown-option"
+                (click)="selectItem('')">
+                None — notify about all {{ itemPlural }}
+              </button>
               <button type="button" *ngFor="let option of filteredItems; trackBy: trackByItem" class="dropdown-option"
                 [class.selected]="option.identifier === form.controls.itemId.value" (click)="selectItem(option.identifier)">
                 {{ option.name }} <span class="option-id">({{ option.identifier }})</span>
@@ -115,7 +137,7 @@
       </div>
 
       <!-- Position (searchable) — enabled once an organisation is selected, lists that organisation's positions -->
-      <div class="field-shell" *ngIf="!isCertificate">
+      <div class="field-shell" *ngIf="!isToken">
         <div class="select-wrapper" data-dropdown="position">
           <span class="select-label">Position (optional)</span>
           <button type="button" class="custom-select dropdown-trigger" [class.open]="openDropdown === 'position'"
@@ -169,68 +191,62 @@
         </div>
       </div>
 
-      <!-- Users (Certificate only, searchable multi-select) — the org's users; the notification goes to their devices -->
-      <div class="field-shell" *ngIf="isCertificate">
-        <div class="select-wrapper" data-dropdown="user">
-          <span class="select-label required">Users</span>
-          <button type="button" class="custom-select dropdown-trigger" [class.open]="openDropdown === 'user'"
-            [disabled]="!form.controls.orgId.value" (click)="toggleDropdown('user')"
-            [attr.aria-expanded]="openDropdown === 'user'" aria-label="Users">
-            <span class="dropdown-value" [class.placeholder]="!form.controls.userIds.value.length"
-              [attr.title]="form.controls.userIds.value.length ? userSummary : null">
-              {{ form.controls.orgId.value ? userSummary : 'Select an organisation first' }}
-            </span>
-          </button>
-          <div class="dropdown-panel" *ngIf="openDropdown === 'user'">
-            <div class="dropdown-search-row">
-              <input class="dropdown-search-input" type="text" id="notificationUserSearch"
-                placeholder="Search by name, email, phone or id..." aria-label="Search users" [value]="userSearch"
-                (input)="onSearch('user', $any($event.target).value)" (keydown.escape)="closeDropdown()" />
-              <div class="selection-bar" *ngIf="!loadingUsers && users.length">
-                <span>{{ userSelectionText }}</span>
-                <span class="selection-actions">
-                  <button type="button" class="clear-link" *ngIf="filteredUsers.length" (click)="selectShownUsers()">
-                    Select all matching ({{ filteredUsers.length | number }})
-                  </button>
-                  <button type="button" class="clear-link" *ngIf="form.controls.userIds.value.length"
-                    (click)="clearUsers()">Clear</button>
-                </span>
-              </div>
-            </div>
-            <div *ngIf="loadingUsers" class="dropdown-option disabled">Loading...</div>
-            <ng-container *ngIf="!loadingUsers && !usersError">
-              <div *ngIf="filteredUsers.length === 0" class="dropdown-option disabled">No user found</div>
-              <label *ngFor="let user of visibleUsers; trackBy: trackByUser" class="dropdown-option checkbox-option"
-                [class.selected]="isUserSelected(user.id)">
-                <input type="checkbox" [checked]="isUserSelected(user.id)" (change)="toggleUser(user.id)" />
-                <span>
-                  {{ user.name }}
-                  <span class="option-id">({{ user.contact ? user.contact + ' · ' : '' }}{{ user.id }})</span>
-                </span>
-              </label>
-              <div *ngIf="filteredUsers.length > visibleUsers.length" class="dropdown-option disabled list-note">
-                Showing {{ visibleUsers.length }} of {{ filteredUsers.length | number }} — type to narrow the list
-              </div>
-            </ng-container>
-          </div>
+      <!-- User IDs from (token page only): type the ids, or upload a CSV with a UserID column -->
+      <div class="field-shell" *ngIf="isToken">
+        <div class="select-wrapper">
+          <label class="select-label required" for="notificationUserIdSource">User IDs from</label>
+          <select class="custom-select" id="notificationUserIdSource" formControlName="userIdSource">
+            <option *ngFor="let source of userIdSources" [ngValue]="source.value">{{ source.label }}</option>
+          </select>
           <span class="select-arrow">
             <svg viewBox="0 0 16 16" fill="none">
               <polyline points="3,5 8,11 13,5" />
             </svg>
           </span>
         </div>
-        <div *ngIf="form.controls.userIds.touched && form.controls.userIds.invalid" class="field-error-text">
-          Select at least one user
+      </div>
+
+      <!-- User file (token page, "Upload CSV file"): ids are read from the file's UserID column -->
+      <div class="field-shell" *ngIf="isToken && usesFile">
+        <div class="input-wrapper">
+          <span class="select-label required">User file (CSV)</span>
+          <input #csvInput type="file" accept=".csv,text/csv" hidden (change)="onCsvSelected($event)" />
+          <div class="custom-input file-field">
+            <span class="file-name" [class.placeholder]="!csvFileName">{{ csvFileName || 'No file chosen' }}</span>
+            <button type="button" class="reset-link" *ngIf="csvFileName" (click)="clearCsv()">Remove</button>
+            <button type="button" class="reset-link" (click)="csvInput.click()">{{ csvFileName ? 'Change' : 'Choose file' }}</button>
+          </div>
         </div>
-        <div *ngIf="form.controls.orgId.value && !loadingUsers && usersError" class="field-error-text">
-          Couldn't load users for this organisation.
-          <button type="button" class="clear-link" (click)="retry('user')">Try again</button>
+        <!-- The ids read from the file, one per line; the list scrolls when long -->
+        <div class="input-wrapper file-ids-wrapper" *ngIf="form.controls.fileUserIds.value.length">
+          <span class="select-label">User IDs from the file ({{ form.controls.fileUserIds.value.length | number }})</span>
+          <div class="custom-input file-ids">
+            <div class="file-ids-list" tabindex="0" aria-label="User IDs from the file">
+              <div *ngFor="let id of form.controls.fileUserIds.value" class="file-id">{{ id }}</div>
+            </div>
+          </div>
         </div>
-        <div *ngIf="form.controls.orgId.value && !loadingUsers && !usersError && users.length === 0" class="field-hint">
-          No users found for this organisation
+        <div *ngIf="csvError" class="field-error-text">{{ csvError }}</div>
+        <div *ngIf="!csvError && form.controls.fileUserIds.touched && form.controls.fileUserIds.invalid" class="field-error-text">
+          Upload a CSV file with a UserID column
         </div>
-        <div *ngIf="!loadingUsers && usersTruncated" class="field-hint">
-          Only the first {{ users.length | number }} of {{ orgUsersTotal | number }} users are listed.
+        <div *ngIf="!csvError && !(form.controls.fileUserIds.touched && form.controls.fileUserIds.invalid)" class="field-hint">
+          {{ csvFileName ? userIdsHint + ' found in the file' : 'CSV with a UserID column; other columns are ignored' }}
+        </div>
+      </div>
+
+      <!-- User IDs (token page, "Enter user IDs"): typed or pasted, e.g. ["1232432", "432423"] or one per line -->
+      <div class="field-shell" *ngIf="isToken && !usesFile">
+        <div class="input-wrapper">
+          <label class="select-label required" for="notificationUserIds">User IDs</label>
+          <textarea class="custom-input custom-textarea" formControlName="userIdsText" id="notificationUserIds" rows="3"
+            placeholder='["1232432", "432423", "32234"]'></textarea>
+        </div>
+        <div *ngIf="form.controls.userIdsText.touched && form.controls.userIdsText.invalid" class="field-error-text">
+          Enter at least one user ID
+        </div>
+        <div *ngIf="!(form.controls.userIdsText.touched && form.controls.userIdsText.invalid)" class="field-hint">
+          {{ userIdsHint }}
         </div>
       </div>
     </div>
@@ -272,7 +288,7 @@
           Enter a full image URL starting with http:// or https://
         </div>
         <div *ngIf="form.controls.imageUrl.valid" class="field-hint">
-          Picture shown in the notification. Defaults to the selected {{ config.itemLabel.toLowerCase() }}'s logo.
+          Picture shown in the notification (full http/https URL). Defaults to the selected {{ config.itemLabel.toLowerCase() }}'s image when it has one.
         </div>
       </div>
     </div>

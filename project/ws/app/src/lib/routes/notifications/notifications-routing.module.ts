@@ -24,9 +24,16 @@ const routes: Routes = [
     data: { kind: 'program' },
   },
   {
-    path: 'certificate',
+    // Token-based: one page whose Type field picks course, competency, program or certificate.
+    path: 'token',
     component: SendNotificationComponent,
-    data: { kind: 'certificate' },
+    data: { kind: 'token' },
+  },
+  {
+    // The token page used to be the Certificate page; keep old links working.
+    path: 'certificate',
+    redirectTo: 'token',
+    pathMatch: 'full',
   },
 ]
 
